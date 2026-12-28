@@ -216,9 +216,9 @@ fill_driver_data(pappl_pr_driver_data_t *data)
   data->rwriteline_cb = raster_write_line;
   data->rendpage_cb = raster_end_page;
   data->rendjob_cb = raster_end_job;
-  data->make_and_model[0] = '\0';
   snprintf(data->make_and_model, sizeof(data->make_and_model), "HP LaserJet 1020 Plus");
   data->kind = PAPPL_KIND_DOCUMENT;
+  data->ppm = 10;
   data->color_supported = PAPPL_COLOR_MODE_MONOCHROME | PAPPL_COLOR_MODE_BI_LEVEL;
   data->color_default = PAPPL_COLOR_MODE_MONOCHROME;
   data->content_default = PAPPL_CONTENT_AUTO;
@@ -245,6 +245,11 @@ fill_driver_data(pappl_pr_driver_data_t *data)
   data->media_default.right_margin = 500;
   data->media_default.top_margin = 500;
   data->media_default.bottom_margin = 500;
+  snprintf(data->media_default.source, sizeof(data->media_default.source), "auto");
+  snprintf(data->media_default.type, sizeof(data->media_default.type), "stationery");
+  data->media_ready[0] = data->media_default;
+  data->left_right = 500;
+  data->bottom_top = 500;
   snprintf(data->media_default.size_name, sizeof(data->media_default.size_name), "iso_a4_210x297mm");
   data->num_source = 1;
   data->source[0] = "auto";
@@ -257,7 +262,8 @@ driver_callback(pappl_system_t *system, const char *driver_name, const char *dev
                 const char *device_id_value, pappl_pr_driver_data_t *driver_data,
                 ipp_t **driver_attrs, void *data)
 {
-  (void)system; (void)device_uri; (void)device_id_value; (void)driver_attrs; (void)data;
+  (void)system; (void)device_uri; (void)device_id_value; (void)data;
+  if (driver_attrs) *driver_attrs = NULL;
   if (strcmp(driver_name, "hp1020") != 0 || !driver_data) return false;
   fill_driver_data(driver_data);
   return true;
