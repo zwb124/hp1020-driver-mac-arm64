@@ -59,6 +59,35 @@ jobs:
           file .build/bin/hp1020-printer-app
           lipo -archs .build/bin/hp1020-printer-app | grep -q arm64
 
+      - name: Smoke-test the local IPP Everywhere service
+        run: |
+          set -euxo pipefail
+          mkdir -p .build/ipp-smoke .build/ipp-smoke-state
+          printf '20050309' > .build/ipp-smoke/hp1020.acl
+          .build/bin/hp1020-printer-app --host 127.0.0.1 --port 9 --acl "$PWD/.build/ipp-smoke/hp1020.acl" --state "$PWD/.build/ipp-smoke-state" --ipp-port 8631 > .build/ipp-smoke/app.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true; wait "$APP_PID" 2>/dev/null || true' EXIT
+          READY=0
+          for i in $(seq 1 30); do
+            if nc -z 127.0.0.1 8631; then READY=1; break; fi
+            if ! kill -0 "$APP_PID" 2>/dev/null; then cat .build/ipp-smoke/app.log; exit 1; fi
+            sleep 1
+          done
+          test "$READY" = 1
+          ipptool -tv ipp://127.0.0.1:8631/ipp/print - <<'IPP' | tee .build/ipp-smoke/ipp-response.txt
+          {
+            NAME "HP1020 Get-Printer-Attributes smoke test"
+            OPERATION Get-Printer-Attributes
+            GROUP operation-attributes-tag
+            ATTR charset attributes-charset utf-8
+            ATTR language attributes-natural-language en
+            ATTR uri printer-uri $uri
+            ATTR keyword requested-attributes all
+            STATUS successful-ok
+          }
+          IPP
+          grep -q "HP LaserJet 1020 Plus" .build/ipp-smoke/ipp-response.txt
+
       - name: Build macOS ARM64 installer package
         run: |
           set -euxo pipefail
