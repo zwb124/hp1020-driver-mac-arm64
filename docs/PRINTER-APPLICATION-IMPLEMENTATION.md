@@ -6,7 +6,7 @@ The branch now contains an initial end-to-end implementation path:
 - The Rust library exposes a C ABI for page conversion, ZjStream finalization, and the separate Apple ACL / print-data TCP sessions.
 - `src/printer_app.c` registers a PAPPL custom device scheme, accepts 1-bit monochrome raster pages, converts each page through the existing Rust encoder, and sends the completed job to the configured RAW TCP endpoint.
 - The CI workflow compiles the native ARM64 executable and creates a macOS `.pkg` candidate.
-- The installer copies Apple’s existing `hp1020.acl` from the user’s installed Apple HP driver bundle at install time; the firmware is not redistributed.
+- The installer reuses an existing Apple `hp1020.acl` at install time: it first checks the Apple HP driver bundle, then falls back to `/Library/Printers/hp1020/firmware/hp1020.acl` installed by this project's working legacy driver. The firmware is not redistributed.
 - The package creates a separate driverless CUPS queue named `HP1020_Printer_Application`. It does not remove or alter the legacy queue.
 
 ## Important validation status
