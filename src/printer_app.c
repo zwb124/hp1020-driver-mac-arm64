@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 typedef struct {
@@ -321,7 +322,9 @@ main(int argc, char *argv[])
 
   set_driver_data(printer);
   papplPrinterSetLocation(printer, "Network");
-  papplSystemSaveState(system, NULL);
+  char state_file[1200];
+  snprintf(state_file, sizeof(state_file), "%s/printer.state", state_dir);
+  papplSystemSaveState(system, state_file);
   papplSystemRun(system);
   papplSystemDelete(system);
   return 0;
