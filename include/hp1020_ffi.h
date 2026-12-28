@@ -15,6 +15,8 @@ int32_t hp1020_job_add_page(void *handle, const uint8_t *bitmap,
                             uint32_t height, size_t stride,
                             uint32_t paper, uint32_t resolution);
 uint8_t *hp1020_job_finish(void *handle, size_t *length);
+int32_t hp1020_send_job(const char *host, uint16_t port, const char *acl_path,
+                        const uint8_t *data, size_t length);
 void hp1020_job_destroy(void *handle);
 void hp1020_buffer_free(uint8_t *buffer, size_t length);
 
