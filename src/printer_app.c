@@ -31,6 +31,7 @@ typedef struct {
   unsigned height;
   size_t stride;
   unsigned next_y;
+  bool failed;
 } job_context_t;
 
 static app_config_t g_config;
@@ -118,6 +119,7 @@ raster_start_page(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t 
   if (h->cupsBitsPerPixel != 1 || h->cupsBytesPerLine == 0 ||
       h->cupsWidth == 0 || h->cupsHeight == 0 ||
       h->cupsColorOrder != CUPS_ORDER_CHUNKED) {
+    ctx->failed = true;
     papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Unsupported raster format: expected 1-bit chunked monochrome");
     return false;
   }
@@ -127,10 +129,11 @@ raster_start_page(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t 
   ctx->height = h->cupsHeight;
   ctx->stride = h->cupsBytesPerLine;
   if (ctx->stride < (ctx->width + 7u) / 8u ||
-      ctx->height > SIZE_MAX / ctx->stride) return false;
+      ctx->height > SIZE_MAX / ctx->stride) { ctx->failed = true; return false; }
   ctx->page_bytes = ctx->stride * ctx->height;
   ctx->page = calloc(1, ctx->page_bytes);
   ctx->next_y = 0;
+  ctx->failed = (ctx->page == NULL);
   return ctx->page != NULL;
 }
 
@@ -140,7 +143,7 @@ raster_write_line(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t 
 {
   (void)options; (void)device;
   job_context_t *ctx = papplJobGetData(job);
-  if (!ctx || !ctx->page || !line || y >= ctx->height) return false;
+  if (!ctx || !ctx->page || !line || y >= ctx->height) { if (ctx) ctx->failed = true; return false; }
   memcpy(ctx->page + (size_t)y * ctx->stride, line, ctx->stride);
   if (y >= ctx->next_y) ctx->next_y = y + 1;
   return true;
@@ -151,7 +154,7 @@ raster_end_page(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t *d
 {
   (void)device; (void)page;
   job_context_t *ctx = papplJobGetData(job);
-  if (!ctx || !ctx->page || ctx->next_y != ctx->height) return false;
+  if (!ctx || !ctx->page || ctx->next_y != ctx->height) { if (ctx) ctx->failed = true; return false; }
 
   unsigned resolution = (unsigned)options->printer_resolution[0];
   if (!resolution) resolution = (unsigned)options->header.HWResolution[0];
@@ -166,6 +169,7 @@ raster_end_page(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t *d
   ctx->page = NULL;
   ctx->page_bytes = 0;
   if (status != 0) {
+    ctx->failed = true;
     papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "ZjStream page conversion failed (%d)", status);
     return false;
   }
@@ -178,6 +182,13 @@ raster_end_job(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t *de
   (void)options; (void)device;
   job_context_t *ctx = papplJobGetData(job);
   if (!ctx || !ctx->engine_job) return false;
+  if (ctx->failed || papplJobIsCanceled(job)) {
+    hp1020_job_destroy(ctx->engine_job);
+    free(ctx->page);
+    free(ctx);
+    papplJobSetData(job, NULL);
+    return false;
+  }
 
   size_t length = 0;
   uint8_t *bytes = hp1020_job_finish(ctx->engine_job, &length);
