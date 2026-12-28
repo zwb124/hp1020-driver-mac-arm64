@@ -16,3 +16,6 @@ path="src/bin/hp1020net.rs"
 lto=true
 codegen-units=1
 strip=true
+
+[lib]
+crate-type = ["rlib", "staticlib"]
