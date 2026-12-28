@@ -337,6 +337,13 @@ main(int argc, char *argv[])
     return 1;
   }
 
+  // PAPPL does not start accepting IPP connections until listeners are added.
+  if (!papplSystemAddListeners(system, NULL)) {
+    fprintf(stderr, "Unable to add PAPPL network listeners\n");
+    papplSystemDelete(system);
+    return 1;
+  }
+
   pappl_pr_driver_t driver = {
     "hp1020",
     "HP LaserJet 1020 Plus",
