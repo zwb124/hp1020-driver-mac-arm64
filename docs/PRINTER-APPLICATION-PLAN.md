@@ -133,3 +133,16 @@ Only after all gates pass should a new version become the recommended installer.
 - PAPPL documentation: https://www.msweet.org/pappl/
 - OpenPrinting Printer Application overview: https://openprinting.org/documentation/01-printer-application
 - OpenPrinting CUPS driver transition: https://www.openprinting.org/cups/drivers.html
+
+
+## Implemented adapter foundation (2026-12-28)
+
+The first implementation slice is now committed on this branch:
+
+- The Rust crate builds both as the existing Rust library and as a native static library for the C/PAPPL adapter.
+- `include/hp1020_ffi.h` defines an opaque job API: create a ZjStream job, append validated 1-bit monochrome pages, finish to an owned byte buffer, and release resources.
+- The Rust FFI validates page dimensions, stride, buffer length, and resolution before handing a page to the existing JBIG/ZjStream writer. FFI boundaries catch Rust panics and return stable error codes.
+- The FFI transport sends the Apple ACL firmware in its own TCP session, closes that session, waits five seconds, then sends the completed ZjStream job over a new TCP session. It uses the same two-session sequence as the hardware-tested legacy backend.
+- A GitHub Actions workflow now builds pinned PAPPL 1.4.10 on an Apple Silicon macOS 15 runner, runs PAPPL's test suite, runs the existing Rust tests for `aarch64-apple-darwin`, and uploads the staged framework as an engineering artifact.
+
+This is infrastructure and engine integration groundwork, not yet an end-user installer. The PAPPL printer driver callbacks, page-format validation, service lifecycle, configuration UI/host setting, and signed/notarized-or-unsigned installer packaging remain to be implemented and verified. The workflow result must be green before proceeding to the next integration gate.
