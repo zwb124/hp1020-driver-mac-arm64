@@ -5,7 +5,7 @@ on:
     branches: [printer-application]
     paths:
       - ".github/workflows/printer-application.yml"
-      - "packaging/build-pappl-ci.sh"
+      - "packaging/**"
       - "docs/PRINTER-APPLICATION-PLAN.md"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -57,6 +57,13 @@ jobs:
           file .build/bin/hp1020-printer-app
           lipo -archs .build/bin/hp1020-printer-app | grep -q arm64
 
+      - name: Build macOS ARM64 installer package
+        run: |
+          set -euxo pipefail
+          bash packaging/build-installer-ci.sh
+          pkgutil --check-signature .build/HP1020-Printer-Application-0.3.0-arm64.pkg || true
+          shasum -a 256 .build/HP1020-Printer-Application-0.3.0-arm64.pkg
+
       - name: Upload framework build for subsequent app packaging
         uses: actions/upload-artifact@v4
         with:
@@ -65,5 +72,6 @@ jobs:
             .build/pappl-1.4.10/stage/**
             .build/pappl-1.4.10/build-manifest.txt
             .build/bin/hp1020-printer-app
+            .build/HP1020-Printer-Application-0.3.0-arm64.pkg
           if-no-files-found: error
           retention-days: 14
