@@ -13,7 +13,7 @@ SCRIPTS="$ROOT/packaging/pkg-scripts"
 : "${HP1020_HOST:=10.164.16.91}"
 : "${HP1020_RAW_PORT:=9100}"
 : "${HP1020_IPP_PORT:=8631}"
-: "${HP1020_VERSION:=0.3.0}"
+: "${HP1020_VERSION:=0.3.1}"
 
 if [[ ! -x "$ROOT/.build/bin/hp1020-printer-app" ]]; then
   echo "Missing compiled Printer Application binary." >&2
@@ -84,17 +84,29 @@ mkdir -p "$SCRIPTS"
 cat > "$SCRIPTS/postinstall" <<'POST'
 #!/bin/bash
 set -e
-ACL_SRC="/Library/Printers/hp/laserjet/hplaserjetzjs.bundle/Contents/Resources/hp1020.acl"
 ACL_DST="/Library/Printers/HP1020Printer/firmware/hp1020.acl"
 LABEL="com.zwb124.hp1020-printer-app"
 PLIST="/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist"
 QUEUE="HP1020_Printer_Application"
 
-if [ ! -r "$ACL_SRC" ]; then
-  echo "Apple HP 1020 ACL firmware not found at $ACL_SRC" >&2
-  echo "Install the Apple HP LaserJet 1020 driver first; no firmware is bundled." >&2
+# Prefer the Apple bundle when present; otherwise reuse the ACL already
+# installed by the working legacy HP1020 driver. Never remove or modify it.
+ACL_SRC=""
+for candidate in \
+  "/Library/Printers/hp/laserjet/hplaserjetzjs.bundle/Contents/Resources/hp1020.acl" \
+  "/Library/Printers/hp1020/firmware/hp1020.acl"; do
+  if [ -r "$candidate" ]; then
+    ACL_SRC="$candidate"
+    break
+  fi
+done
+
+if [ -z "$ACL_SRC" ]; then
+  echo "Apple HP 1020 ACL firmware was not found." >&2
+  echo "Checked the Apple driver bundle and /Library/Printers/hp1020/firmware/hp1020.acl." >&2
   exit 1
 fi
+echo "Using HP 1020 ACL firmware from: $ACL_SRC"
 install -d -o root -g wheel -m 0755 "$(dirname "$ACL_DST")"
 install -o root -g wheel -m 0644 "$ACL_SRC" "$ACL_DST"
 chown -R root:wheel /Library/Printers/HP1020Printer
