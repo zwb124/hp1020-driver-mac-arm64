@@ -49,6 +49,7 @@ pub unsafe extern "C" fn hp1020_job_add_page(
     height: u32,
     stride: usize,
     paper: u32,
+    copies: u32,
     resolution: u32,
 ) -> i32 {
     if handle.is_null() || bitmap.is_null() || width == 0 || height == 0 || resolution == 0 {
@@ -73,7 +74,7 @@ pub unsafe extern "C" fn hp1020_job_add_page(
             width,
             height,
             paper,
-            copies: 1,
+            copies: copies.max(1),
             resolution,
         };
         let job = &mut *handle.cast::<FfiJob>();
@@ -211,7 +212,7 @@ mod tests {
         assert!(!handle.is_null());
         let bitmap = [0x80u8];
         let status = unsafe {
-            hp1020_job_add_page(handle, bitmap.as_ptr(), bitmap.len(), 1, 1, 1, 9, 600)
+            hp1020_job_add_page(handle, bitmap.as_ptr(), bitmap.len(), 1, 1, 1, 9, 1, 600)
         };
         assert_eq!(status, 0);
         let mut length = 0usize;
@@ -228,7 +229,7 @@ mod tests {
         let handle = hp1020_job_create(3, false);
         let bitmap = [0u8];
         let status = unsafe {
-            hp1020_job_add_page(handle, bitmap.as_ptr(), bitmap.len(), 16, 1, 1, 9, 600)
+            hp1020_job_add_page(handle, bitmap.as_ptr(), bitmap.len(), 16, 1, 1, 9, 1, 600)
         };
         assert_eq!(status, -2);
         unsafe { hp1020_job_destroy(handle) };
