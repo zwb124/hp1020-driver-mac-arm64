@@ -23,7 +23,7 @@ if [[ ! -f "$ROOT/.build/pappl-1.4.10/stage/lib/libpappl.dylib" && ! -f "$ROOT/.
 fi
 
 rm -rf "$PKGROOT"
-mkdir -p "$BIN" "$LIB" "$APPROOT/firmware" "$APPROOT"
+mkdir -p "$BIN" "$LIB" "$APPROOT/firmware" "$APPROOT" "$PKGROOT/Library/LaunchDaemons"
 install -m 0755 "$ROOT/.build/bin/hp1020-printer-app" "$BIN/hp1020-printer-app"
 
 PAPPL_LIB="$(find "$ROOT/.build/pappl-1.4.10/stage/lib" -maxdepth 1 -name 'libpappl*.dylib' -print -quit)"
@@ -58,7 +58,7 @@ while IFS= read -r dep; do
 done < <(otool -L "$BIN/hp1020-printer-app" | tail -n +2 | sed 's/^[[:space:]]*//' | awk '{print $1}')
 install_name_tool -add_rpath "@executable_path/../lib" "$BIN/hp1020-printer-app"
 
-cat > "$APPROOT/com.zwb124.hp1020-printer-app.plist" <<EOF
+cat > "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -88,7 +88,7 @@ set -e
 ACL_SRC="/Library/Printers/hp/laserjet/hplaserjetzjs.bundle/Contents/Resources/hp1020.acl"
 ACL_DST="/Library/Printers/HP1020Printer/firmware/hp1020.acl"
 LABEL="com.zwb124.hp1020-printer-app"
-PLIST="/Library/Printers/HP1020Printer/com.zwb124.hp1020-printer-app.plist"
+PLIST="/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist"
 QUEUE="HP1020_Printer_Application"
 
 if [ ! -r "$ACL_SRC" ]; then
