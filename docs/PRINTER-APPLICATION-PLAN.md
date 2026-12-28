@@ -43,17 +43,21 @@ PAPPL is designed for Printer Applications, provides an embedded IPP Everywhere 
 6. **Separate install locations and service identity.** Install the app, its configuration, and its launchd service separately from the legacy CUPS filter/backend paths. Do not overwrite or remove the working `HP_LaserJet_1020` queue during development.
 7. **Preserve rollback.** Keep the existing `.pkg` and its uninstall/configure scripts until the new package has passed all gates below.
 
-## macOS compatibility spike (first implementation gate)
+## Pinned framework and macOS compatibility spike (first implementation gate)
+
+- Initial framework pin: PAPPL 1.4.10 (released 2025-12-26).
+- Target host reported by the first tester: macOS 27.3.1, CUPS 2.3.4, Apple Command Line Tools active; full Xcode is not installed.
+- PAPPL 1.4 documentation says CUPS 2.2+; the current PAPPL development documentation has moved to CUPS 2.5/libcups 3.0. Keep the spike on 1.4.10 and verify it against the actual host before adopting newer PAPPL.
 
 Before writing the full adapter, build a minimal PAPPL executable on the target macOS SDK and confirm:
 
-- The current PAPPL README lists libcups 3.0 or CUPS 2.5 as a dependency. Do not assume the system CUPS/libcups shipped by macOS satisfies this. Build a private, compatible user-space dependency set (or pin a proven compatible PAPPL release) and verify it can be bundled without replacing Apple's system CUPS libraries.
+- Pin PAPPL **1.4.10** for the first macOS compatibility spike. The PAPPL 1.4 documentation lists CUPS 2.2 or later as supported, so the reported macOS CUPS 2.3.4 meets that documented minimum. Do not use current PAPPL master for this spike: its newer requirements are CUPS 2.5 or libcups 3.0. Verify the exact 1.4.10 configure/build against this Mac before choosing the final packaging/linkage model.
 - The executable starts under launchd as a background service and binds only the intended local IPP endpoint by default.
 - macOS can add the advertised/local IPP queue with the driverless `everywhere` model.
 - A test IPP job reaches the PAPPL job callback.
 - DNS-SD advertisement is optional for the first local-only test and does not create an unwanted network-visible service.
 
-If the current PAPPL release requires a libcups version not provided by the target macOS, pin a compatible PAPPL/libcups build or bundle the required user-space libraries privately. Never replace files under `/System/Library` or overwrite Apple's `/usr/lib` libraries.
+Use the macOS-provided CUPS 2.3.4 only if PAPPL 1.4.10's configure checks and a runtime smoke test pass. If not, build a private compatible dependency set and bundle it inside the application. Never replace files under `/System/Library` or overwrite Apple's `/usr/lib` libraries.
 
 ## Rust/C boundary
 
