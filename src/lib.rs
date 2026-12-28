@@ -1,5 +1,6 @@
 //! Native macOS driver for the HP LaserJet 1018 / 1020 / 1020 Plus / 1022 (ZjStream).
 
+pub mod firmware;
 pub mod jbig;
 pub mod raster;
 pub mod zjs;

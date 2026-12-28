@@ -2,54 +2,53 @@
 
 Native Apple Silicon CUPS driver for an HP LaserJet 1020/1020 Plus attached to a network print server exposing a raw TCP print socket.
 
-**Important:** the raster/JBIG/ZjStream pipeline is adapted from a native Rust driver. The TCP backend and firmware initialization path are experimental until validated with the exact USB print-server model and firmware. A successful build does not prove that the adapter forwards firmware uploads correctly.
+**Status: experimental.** The ARM64 raster/JBIG/ZjStream pipeline and Apple ACL firmware framing are implemented, but the exact CM428 USB print-server path has not yet been validated by a physical print test.
 
 ## Included
 
 - Native Rust CUPS raster filter; no Intel binary and no Rosetta 2.
-- Configurable raw TCP backend; default port 9100.
+- Raw TCP backend for print servers, default port 9100.
+- Apple `hp1020.acl` firmware wrapper matching the ACL branch of foo2zjs `arm2hpdl`.
 - PPD for 1020 / 1020 Plus, 600 dpi, A4/Letter/Legal and toner controls.
-- Firmware downloader with SHA-256 verification.
-- Installer package build script, queue configuration helper and uninstaller.
+- Installer package, queue configuration helper and uninstaller.
 - GitHub Actions build targeting aarch64-apple-darwin.
 
 The raster, JBIG1 and ZjStream implementation is adapted from UtkarshChandel/hp1020-macos-driver and licensed GPL-2.0-or-later. See NOTICE.
 
+## Firmware requirement
+
+The HP LaserJet 1020 requires firmware after power-on. This project uses the Apple `hp1020.acl` file (expected header `20050309`) already installed by Apple's legacy HP driver. It wraps that file with the HP ACL download header and PJL language selector; it does not use the unrelated HPLIP `hp_laserjet_1020.fw` file.
+
+The backend sends the firmware as a separate RAW TCP session, closes that session, waits five seconds (the interval documented by foo2zjs), then sends the ZjStream print job in a new session. This is consistent with the established firmware-download workflow, but some USB print servers may not correctly forward firmware downloads. Do not treat a successful TCP connection or successful build as proof of printer compatibility.
+
+Default firmware path:
+
+    /Library/Printers/hp/laserjet/hplaserjetzjs.bundle/Contents/Resources/hp1020.acl
+
+If the file is elsewhere, set `HP1020_ACL_PATH` in the backend environment. `HP1020_SKIP_FIRMWARE=1` skips firmware transfer only if the firmware is already loaded since the printer's last power-on.
+
 ## Build
 
-Build on an Apple Silicon Mac with Xcode Command Line Tools and Rust installed:
+On an Apple Silicon Mac with Xcode Command Line Tools and Rust:
 
     rustup target add aarch64-apple-darwin
     packaging/build-pkg.sh
 
-The installer is written to dist/HP-LaserJet-1020-ARM64-0.1.0.pkg.
+The installer is written to `dist/HP-LaserJet-1020-ARM64-0.2.0.pkg`.
 
 ## Install and configure
 
 1. Install the generated package.
-2. Download the HP firmware:
+2. Confirm that the Apple firmware file exists at the default path above. If not, copy the original `hp1020.acl` from the legacy HP driver bundle into that location.
+3. Configure the print-server address (the default RAW port is 9100):
 
-    sudo /Library/Printers/hp1020/fetch-firmware.sh
+    sudo /Library/Printers/hp1020/configure-printer.sh 10.164.16.91 9100
 
-3. Configure the print-server IP and port (9100 is only a default example):
-
-    sudo /Library/Printers/hp1020/configure-printer.sh 192.168.1.50 9100
-
-Replace the example address with the actual print-server address.
-
-## Firmware and adapter compatibility
-
-The LaserJet 1020 family requires firmware after power-on. The backend currently opens a TCP session, sends the verified HPLIP firmware image, closes that session, waits 35 seconds, then opens a second session for the ZjStream job.
-
-This is not confirmed for every USB print server. Some adapters accept only normal print jobs, reject firmware transfers, or expose LPR/IPP rather than raw TCP. If the adapter rejects firmware upload, printing will fail until its protocol is characterized. Do not skip firmware unless it has already been loaded since the printer's last power cycle.
-
-Advanced environment settings:
-- HP1020_FIRMWARE_PATH: override the firmware path.
-- HP1020_SKIP_FIRMWARE=1: skip firmware transfer only when firmware is already resident.
+The example address above is the CM428 address used during development; replace it if your print server changes.
 
 ## Verify architecture
 
-After installation, run:
+After installation:
 
     file /usr/libexec/cups/filter/rastertozjs
     file /usr/libexec/cups/backend/hp1020net
@@ -62,4 +61,4 @@ Both executables must report arm64 only.
 
     sudo /Library/Printers/hp1020/uninstall.sh
 
-Independent community project; not affiliated with HP Inc. Printer firmware remains HP's property and is downloaded from the HPLIP plugin rather than redistributed here.
+Independent community project; not affiliated with HP Inc. Printer firmware remains HP's property and is not redistributed here.
