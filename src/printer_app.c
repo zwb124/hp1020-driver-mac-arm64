@@ -117,7 +117,7 @@ raster_start_page(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t 
   cups_page_header2_t *h = &options->header;
   if (h->cupsBitsPerPixel != 1 || h->cupsBytesPerLine == 0 ||
       h->cupsWidth == 0 || h->cupsHeight == 0 ||
-      h->cupsColorOrder != CUPS_ORDER_CHUNKED) {
+      h->cupsColorOrder != CUPS_ORDER_CHUNKED || h->cupsColorSpace != CUPS_CSPACE_K) {
     papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Unsupported raster format: expected 1-bit chunked monochrome");
     return false;
   }
