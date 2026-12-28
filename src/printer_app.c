@@ -117,7 +117,7 @@ raster_start_page(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t 
   cups_page_header2_t *h = &options->header;
   if (h->cupsBitsPerPixel != 1 || h->cupsBytesPerLine == 0 ||
       h->cupsWidth == 0 || h->cupsHeight == 0 ||
-      h->cupsColorOrder != CUPS_ORDER_CHUNKED || h->cupsColorSpace != CUPS_CSPACE_K) {
+      h->cupsColorOrder != CUPS_ORDER_CHUNKED) {
     papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Unsupported raster format: expected 1-bit chunked monochrome");
     return false;
   }
@@ -302,7 +302,7 @@ main(int argc, char *argv[])
   snprintf(device_uri, sizeof(device_uri), "hp1020://%s:%u", g_config.host, g_config.port);
 
   pappl_system_t *system = papplSystemCreate(
-      PAPPL_SOPTIONS_WEB_INTERFACE | PAPPL_SOPTIONS_WEB_LOG,
+      PAPPL_SOPTIONS_NONE,
       "HP LaserJet 1020 Printer Application", ipp_port, NULL,
       state_dir, NULL, PAPPL_LOGLEVEL_INFO, NULL, false);
   if (!system) {
