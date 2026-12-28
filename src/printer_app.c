@@ -217,7 +217,7 @@ fill_driver_data(pappl_pr_driver_data_t *data)
   data->rendpage_cb = raster_end_page;
   data->rendjob_cb = raster_end_job;
   data->make_and_model[0] = '\0';
-  snprintf(data.make_and_model, sizeof(data.make_and_model), "HP LaserJet 1020 Plus");
+  snprintf(data->make_and_model, sizeof(data->make_and_model), "HP LaserJet 1020 Plus");
   data->kind = PAPPL_KIND_DOCUMENT;
   data->color_supported = PAPPL_COLOR_MODE_MONOCHROME | PAPPL_COLOR_MODE_BI_LEVEL;
   data->color_default = PAPPL_COLOR_MODE_MONOCHROME;
@@ -230,8 +230,8 @@ fill_driver_data(pappl_pr_driver_data_t *data)
   data->sides_supported = PAPPL_SIDES_ONE_SIDED;
   data->sides_default = PAPPL_SIDES_ONE_SIDED;
   data->num_resolution = 1;
-  data->x_resolution[0] = data.y_resolution[0] = 600;
-  data->x_default = data.y_default = 600;
+  data->x_resolution[0] = data->y_resolution[0] = 600;
+  data->x_default = data->y_default = 600;
   data->num_media = 6;
   data->media[0] = "iso_a4_210x297mm";
   data->media[1] = "na_letter_8.5x11in";
@@ -245,7 +245,7 @@ fill_driver_data(pappl_pr_driver_data_t *data)
   data->media_default.right_margin = 500;
   data->media_default.top_margin = 500;
   data->media_default.bottom_margin = 500;
-  snprintf(data.media_default.size_name, sizeof(data.media_default.size_name), "iso_a4_210x297mm");
+  snprintf(data->media_default.size_name, sizeof(data->media_default.size_name), "iso_a4_210x297mm");
   data->num_source = 1;
   data->source[0] = "auto";
   data->num_type = 1;
@@ -266,7 +266,7 @@ driver_callback(pappl_system_t *system, const char *driver_name, const char *dev
 static void
 usage(const char *name)
 {
-  fprintf(stderr, "Usage: %s --host IP --port 9100 --acl /path/to/hp1020.acl [--state DIR] [--port-ipp PORT]\n", name);
+  fprintf(stderr, "Usage: %s --host IP --port 9100 --acl /path/to/hp1020.acl [--state DIR] [--ipp-port PORT]\n", name);
 }
 
 int
