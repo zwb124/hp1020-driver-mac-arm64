@@ -1,0 +1,3 @@
+Adapted raster, JBIG1 and ZjStream source files originate from
+UtkarshChandel/hp1020-macos-driver (https://github.com/UtkarshChandel/hp1020-macos-driver)
+and are licensed GPL-2.0-or-later. Other integration code is original to this repository.
