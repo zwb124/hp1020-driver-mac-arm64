@@ -50,7 +50,7 @@ jobs:
           rustup target add aarch64-apple-darwin
           cargo test --target aarch64-apple-darwin
           cargo build --release --target aarch64-apple-darwin --lib
-          export PKG_CONFIG_PATH="$PWD/.build/pappl-1.4.10/stage/lib/pkgconfig:$PWD/.build/pappl-1.4.10/stage/lib64/pkgconfig:$PKG_CONFIG_PATH"
+          export PKG_CONFIG_PATH="$PWD/.build/pappl-1.4.10/stage/lib/pkgconfig:$PWD/.build/pappl-1.4.10/stage/lib64/pkgconfig:${PKG_CONFIG_PATH:-}"
           PAPPL_PC="$(pkg-config --list-all | awk '$1 ~ /^pappl/ { print $1; exit }')"
           test -n "$PAPPL_PC"
           mkdir -p .build/bin
