@@ -1,0 +1,54 @@
+name: Printer Application ARM64 build
+
+on:
+  push:
+    branches: [printer-application]
+    paths:
+      - ".github/workflows/printer-application.yml"
+      - "packaging/build-pappl-ci.sh"
+      - "docs/PRINTER-APPLICATION-PLAN.md"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "src/**"
+  pull_request:
+    branches: [printer-application]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pappl-framework:
+    name: Build PAPPL 1.4.10 on Apple Silicon
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Verify native runner
+        run: |
+          set -euxo pipefail
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = arm64
+          sw_vers
+          clang --version
+          /usr/bin/cups-config --version
+
+      - name: Build and test pinned PAPPL
+        run: bash packaging/build-pappl-ci.sh
+
+      - name: Run Rust engine tests
+        run: |
+          rustup target add aarch64-apple-darwin
+          cargo test --target aarch64-apple-darwin
+
+      - name: Upload framework build for subsequent app packaging
+        uses: actions/upload-artifact@v4
+        with:
+          name: pappl-1.4.10-macos-arm64
+          path: |
+            .build/pappl-1.4.10/stage/**
+            .build/pappl-1.4.10/build-manifest.txt
+          if-no-files-found: error
+          retention-days: 14
