@@ -3,8 +3,8 @@ use std::{env, fs::File, io::{self, Read, Write}, net::{SocketAddr, TcpStream, T
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(180);
-// foo2zjs documents the HP 1020 firmware load as taking about five seconds.
 const FIRMWARE_SETTLE: Duration = Duration::from_secs(5);
+const DEFAULT_ACL: &str = "/Library/Printers/hp1020/firmware/hp1020.acl";
 
 fn address() -> io::Result<SocketAddr> {
     let u = env::var("DEVICE_URI").unwrap_or_default();
@@ -40,7 +40,7 @@ fn send<R: Read>(s: &mut TcpStream, mut r: R) -> io::Result<u64> {
         n += k as u64;
     }
     s.flush()?;
-    let _ = s.shutdown(std::net::Shutdown::Write);
+    s.shutdown(std::net::Shutdown::Write)?;
     Ok(n)
 }
 
@@ -49,17 +49,15 @@ fn firmware(a: SocketAddr) -> io::Result<()> {
         eprintln!("INFO: firmware transfer skipped by HP1020_SKIP_FIRMWARE=1");
         return Ok(());
     }
-    let p = env::var_os("HP1020_ACL_PATH").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(
-        "/Library/Printers/hp/laserjet/hplaserjetzjs.bundle/Contents/Resources/hp1020.acl"
-    ));
+    let p = env::var_os("HP1020_ACL_PATH").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(DEFAULT_ACL));
     let acl = std::fs::read(&p).map_err(|e| io::Error::new(
-        e.kind(), format!("cannot read Apple ACL firmware {}: {e}", p.display())
+        e.kind(), format!("cannot read Apple ACL firmware {}: {e}; install the legacy HP 1020 driver or set HP1020_ACL_PATH", p.display())
     ))?;
     let download = wrap_apple_acl(&acl)?;
     let mut s = connect(a)?;
     let n = send(&mut s, io::Cursor::new(download))?;
     drop(s);
-    eprintln!("INFO: sent {n} bytes of Apple ACL firmware; allowing 5 seconds to initialize");
+    eprintln!("INFO: sent {n} bytes of Apple ACL firmware; waiting 5 seconds for printer initialization");
     thread::sleep(FIRMWARE_SETTLE);
     Ok(())
 }
@@ -67,8 +65,9 @@ fn firmware(a: SocketAddr) -> io::Result<()> {
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() == 1 {
-        eprintln!("ERROR: add hp1020net://HOST:PORT in CUPS");
-        std::process::exit(1);
+        // CUPS backend discovery protocol: no host is known until a queue URI is configured.
+        println!("direct hp1020net \"HP LaserJet 1020 network\" \"HP LaserJet 1020 via raw TCP\"");
+        return;
     }
     if args.len() < 6 || args.len() > 7 {
         eprintln!("Usage: hp1020net job user title copies options [file]");
