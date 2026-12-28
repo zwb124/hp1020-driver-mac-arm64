@@ -19,20 +19,16 @@ if [[ ! -x "$ROOT/.build/bin/hp1020-printer-app" ]]; then
   echo "Missing compiled Printer Application binary." >&2
   exit 2
 fi
-if [[ ! -f "$ROOT/.build/pappl-1.4.10/stage/lib/libpappl.dylib" && ! -f "$ROOT/.build/pappl-1.4.10/stage/lib/libpappl.2.dylib" ]]; then
-  echo "Missing staged PAPPL shared library." >&2
-  exit 2
-fi
-
 rm -rf "$PKGROOT"
 mkdir -p "$BIN" "$LIB" "$APPROOT/firmware" "$APPROOT" "$PKGROOT/Library/LaunchDaemons"
 install -m 0755 "$ROOT/.build/bin/hp1020-printer-app" "$BIN/hp1020-printer-app"
 
 PAPPL_LIB="$(find "$ROOT/.build/pappl-1.4.10/stage/lib" -maxdepth 1 -name 'libpappl*.dylib' -print -quit)"
-test -n "$PAPPL_LIB"
+if [[ -z "$PAPPL_LIB" ]]; then echo "Missing staged PAPPL shared library." >&2; exit 2; fi
 cp -L "$PAPPL_LIB" "$LIB/"
 PAPPL_BASENAME="$(basename "$PAPPL_LIB")"
 install_name_tool -id "@rpath/$PAPPL_BASENAME" "$LIB/$PAPPL_BASENAME"
+install_name_tool -add_rpath "@loader_path" "$LIB/$PAPPL_BASENAME" 2>/dev/null || true
 
 OPENSSL_PREFIX="$(brew --prefix openssl@3)"
 for dylib in "$OPENSSL_PREFIX"/lib/libssl*.dylib "$OPENSSL_PREFIX"/lib/libcrypto*.dylib; do
@@ -82,6 +78,7 @@ cat > "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist" <<EOF
 </dict>
 </plist>
 EOF
+chmod 0644 "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist"
 
 mkdir -p "$SCRIPTS"
 cat > "$SCRIPTS/postinstall" <<'POST'
