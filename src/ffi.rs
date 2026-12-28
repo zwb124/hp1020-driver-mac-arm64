@@ -5,9 +5,14 @@
 
 use crate::zjs::{self, JobOptions, PageInfo, Writer};
 use std::{
-    ffi::c_void,
+    ffi::{c_char, c_void, CStr},
     panic::{catch_unwind, AssertUnwindSafe},
+    io::Write,
+    net::{TcpStream, ToSocketAddrs},
+    path::Path,
     slice,
+    thread,
+    time::Duration,
 };
 
 struct FfiJob {
@@ -106,6 +111,77 @@ pub unsafe extern "C" fn hp1020_job_finish(
         }
     }))
     .unwrap_or(std::ptr::null_mut())
+}
+
+
+/// Send the Apple ACL firmware and then one complete ZjStream job over separate
+/// RAW TCP sessions. The ACL file is supplied by the installer from Apple's driver.
+#[no_mangle]
+pub unsafe extern "C" fn hp1020_send_job(
+    host: *const c_char,
+    port: u16,
+    acl_path: *const c_char,
+    data: *const u8,
+    length: usize,
+) -> i32 {
+    if host.is_null() || acl_path.is_null() || data.is_null() || length == 0 || port == 0 {
+        return -1;
+    }
+
+    catch_unwind(AssertUnwindSafe(|| {
+        let host = match CStr::from_ptr(host).to_str() {
+            Ok(v) if !v.is_empty() => v,
+            _ => return -1,
+        };
+        let acl_path = match CStr::from_ptr(acl_path).to_str() {
+            Ok(v) if !v.is_empty() => v,
+            _ => return -1,
+        };
+        let address = match (host, port).to_socket_addrs().ok().and_then(|mut a| a.next()) {
+            Some(v) => v,
+            None => return -2,
+        };
+        let acl = match std::fs::read(Path::new(acl_path)) {
+            Ok(v) => v,
+            Err(_) => return -3,
+        };
+        let firmware = match crate::firmware::wrap_apple_acl(&acl) {
+            Ok(v) => v,
+            Err(_) => return -4,
+        };
+
+        let timeout = Duration::from_secs(180);
+        let mut firmware_socket = match TcpStream::connect_timeout(&address, Duration::from_secs(10)) {
+            Ok(v) => v,
+            Err(_) => return -5,
+        };
+        if firmware_socket.set_write_timeout(Some(timeout)).is_err()
+            || firmware_socket.write_all(&firmware).is_err()
+            || firmware_socket.flush().is_err()
+            || firmware_socket.shutdown(std::net::Shutdown::Write).is_err()
+        {
+            return -6;
+        }
+        drop(firmware_socket);
+        thread::sleep(Duration::from_secs(5));
+
+        let mut print_socket = match TcpStream::connect_timeout(&address, Duration::from_secs(10)) {
+            Ok(v) => v,
+            Err(_) => return -7,
+        };
+        if print_socket.set_write_timeout(Some(timeout)).is_err() {
+            return -8;
+        }
+        let job = slice::from_raw_parts(data, length);
+        if print_socket.write_all(job).is_err()
+            || print_socket.flush().is_err()
+            || print_socket.shutdown(std::net::Shutdown::Write).is_err()
+        {
+            return -9;
+        }
+        0
+    }))
+    .unwrap_or(-10)
 }
 
 /// Destroy a job that has not been finished.
