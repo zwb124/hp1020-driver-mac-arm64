@@ -208,50 +208,59 @@ raster_end_job(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t *de
 }
 
 static void
-set_driver_data(pappl_printer_t *printer)
+fill_driver_data(pappl_pr_driver_data_t *data)
 {
-  pappl_pr_driver_data_t data;
-  memset(&data, 0, sizeof(data));
-  data.rstartjob_cb = raster_start_job;
-  data.rstartpage_cb = raster_start_page;
-  data.rwriteline_cb = raster_write_line;
-  data.rendpage_cb = raster_end_page;
-  data.rendjob_cb = raster_end_job;
-  data.make_and_model[0] = '\0';
+  memset(data, 0, sizeof(*data));
+  data->rstartjob_cb = raster_start_job;
+  data->rstartpage_cb = raster_start_page;
+  data->rwriteline_cb = raster_write_line;
+  data->rendpage_cb = raster_end_page;
+  data->rendjob_cb = raster_end_job;
+  data->make_and_model[0] = '\0';
   snprintf(data.make_and_model, sizeof(data.make_and_model), "HP LaserJet 1020 Plus");
-  data.kind = PAPPL_KIND_DOCUMENT;
-  data.color_supported = PAPPL_COLOR_MODE_MONOCHROME | PAPPL_COLOR_MODE_BI_LEVEL;
-  data.color_default = PAPPL_COLOR_MODE_MONOCHROME;
-  data.content_default = PAPPL_CONTENT_AUTO;
-  data.quality_default = IPP_QUALITY_NORMAL;
-  data.scaling_default = PAPPL_SCALING_AUTO;
-  data.raster_types = PAPPL_PWG_RASTER_TYPE_BLACK_1;
-  data.force_raster_type = PAPPL_PWG_RASTER_TYPE_BLACK_1;
-  data.duplex = PAPPL_DUPLEX_NONE;
-  data.sides_supported = PAPPL_SIDES_ONE_SIDED;
-  data.sides_default = PAPPL_SIDES_ONE_SIDED;
-  data.num_resolution = 1;
-  data.x_resolution[0] = data.y_resolution[0] = 600;
-  data.x_default = data.y_default = 600;
-  data.num_media = 6;
-  data.media[0] = "iso_a4_210x297mm";
-  data.media[1] = "na_letter_8.5x11in";
-  data.media[2] = "na_legal_8.5x14in";
-  data.media[3] = "na_executive_7.25x10.5in";
-  data.media[4] = "iso_a5_148x210mm";
-  data.media[5] = "jis_b5_182x257mm";
-  data.media_default.size_width = 21000;
-  data.media_default.size_length = 29700;
-  data.media_default.left_margin = 500;
-  data.media_default.right_margin = 500;
-  data.media_default.top_margin = 500;
-  data.media_default.bottom_margin = 500;
+  data->kind = PAPPL_KIND_DOCUMENT;
+  data->color_supported = PAPPL_COLOR_MODE_MONOCHROME | PAPPL_COLOR_MODE_BI_LEVEL;
+  data->color_default = PAPPL_COLOR_MODE_MONOCHROME;
+  data->content_default = PAPPL_CONTENT_AUTO;
+  data->quality_default = IPP_QUALITY_NORMAL;
+  data->scaling_default = PAPPL_SCALING_AUTO;
+  data->raster_types = PAPPL_PWG_RASTER_TYPE_BLACK_1;
+  data->force_raster_type = PAPPL_PWG_RASTER_TYPE_BLACK_1;
+  data->duplex = PAPPL_DUPLEX_NONE;
+  data->sides_supported = PAPPL_SIDES_ONE_SIDED;
+  data->sides_default = PAPPL_SIDES_ONE_SIDED;
+  data->num_resolution = 1;
+  data->x_resolution[0] = data.y_resolution[0] = 600;
+  data->x_default = data.y_default = 600;
+  data->num_media = 6;
+  data->media[0] = "iso_a4_210x297mm";
+  data->media[1] = "na_letter_8.5x11in";
+  data->media[2] = "na_legal_8.5x14in";
+  data->media[3] = "na_executive_7.25x10.5in";
+  data->media[4] = "iso_a5_148x210mm";
+  data->media[5] = "jis_b5_182x257mm";
+  data->media_default.size_width = 21000;
+  data->media_default.size_length = 29700;
+  data->media_default.left_margin = 500;
+  data->media_default.right_margin = 500;
+  data->media_default.top_margin = 500;
+  data->media_default.bottom_margin = 500;
   snprintf(data.media_default.size_name, sizeof(data.media_default.size_name), "iso_a4_210x297mm");
-  data.num_source = 1;
-  data.source[0] = "auto";
-  data.num_type = 1;
-  data.type[0] = "stationery";
-  (void)papplPrinterSetDriverData(printer, &data, NULL);
+  data->num_source = 1;
+  data->source[0] = "auto";
+  data->num_type = 1;
+  data->type[0] = "stationery";
+}
+
+static bool
+driver_callback(pappl_system_t *system, const char *driver_name, const char *device_uri,
+                const char *device_id_value, pappl_pr_driver_data_t *driver_data,
+                ipp_t **driver_attrs, void *data)
+{
+  (void)system; (void)device_uri; (void)device_id_value; (void)driver_attrs; (void)data;
+  if (strcmp(driver_name, "hp1020") != 0 || !driver_data) return false;
+  fill_driver_data(driver_data);
+  return true;
 }
 
 static void
@@ -310,8 +319,16 @@ main(int argc, char *argv[])
     return 1;
   }
 
+  pappl_pr_driver_t driver = {
+    "hp1020",
+    "HP LaserJet 1020 Plus",
+    "MFG:HP;MDL:LaserJet 1020 Plus;CMD:PJL,ACL;CLS:PRINTER;",
+    NULL
+  };
+  papplSystemSetPrinterDrivers(system, 1, &driver, NULL, NULL, driver_callback, NULL);
+
   pappl_printer_t *printer = papplPrinterCreate(
-      system, 1, "HP LaserJet 1020 Plus", "HP LaserJet 1020 Plus",
+      system, 1, "HP LaserJet 1020 Plus", "hp1020",
       "MFG:HP;MDL:LaserJet 1020 Plus;CMD:PJL,ACL;CLS:PRINTER;",
       device_uri);
   if (!printer) {
@@ -320,11 +337,7 @@ main(int argc, char *argv[])
     return 1;
   }
 
-  set_driver_data(printer);
   papplPrinterSetLocation(printer, "Network");
-  char state_file[1200];
-  snprintf(state_file, sizeof(state_file), "%s/printer.state", state_dir);
-  papplSystemSaveState(system, state_file);
   papplSystemRun(system);
   papplSystemDelete(system);
   return 0;
