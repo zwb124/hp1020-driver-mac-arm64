@@ -19,6 +19,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: printer-application-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   pappl-framework:
     name: Build PAPPL 1.4.10 on Apple Silicon
