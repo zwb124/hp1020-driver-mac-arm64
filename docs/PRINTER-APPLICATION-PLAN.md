@@ -49,6 +49,29 @@ PAPPL is designed for Printer Applications, provides an embedded IPP Everywhere 
 - Target host reported by the first tester: macOS 27.3.1, CUPS 2.3.4, Apple Command Line Tools active; full Xcode is not installed.
 - PAPPL 1.4 documentation says CUPS 2.2+; the current PAPPL development documentation has moved to CUPS 2.5/libcups 3.0. Keep the spike on 1.4.10 and verify it against the actual host before adopting newer PAPPL.
 
+### Actual host diagnostic (2026-12-28)
+
+The user ran `packaging/check-pappl-build-env.sh` on the target Mac. Confirmed:
+
+- macOS 27.3.1 (build 26C91), `arm64`.
+- Apple Clang 21.0.0.3 and GNU Make 3.81 are available through Command Line Tools.
+- System CUPS is 2.3.4; `cups-config` reports `-lcups`.
+- Homebrew and `pkg-config` are not installed.
+- PAPPL is not installed yet, as expected.
+
+This is enough to proceed with a command-line build-toolchain setup; do not ask the user to install full Xcode at this stage. PAPPL's v1.4 documentation lists CUPS 2.2+ and pkg-config as requirements, and documents OpenSSL 1.1+ (or another supported TLS library). The system CUPS 2.3.4 therefore meets the documented version floor, subject to actual configure, link, and runtime tests.
+
+### Minimal dependency strategy
+
+Use Homebrew only for build-time dependency management; do not install PAPPL globally or replace system CUPS.
+
+- Required for the next build step: `pkgconf` (provides the `pkg-config` executable) and `openssl@3`.
+- Do not install `libusb`: this printer is reached through the CM428 network print server, not a local USB device.
+- JPEG and PNG support are optional in PAPPL and are not needed for the first monochrome PWG/Apple Raster IPP test. Revisit only if a required input format or feature needs them.
+- Keep all build outputs under a project-local build/staging directory. Never write to `/System/Library`, overwrite Apple's `/usr/lib`, or run an unrestricted `sudo make install`.
+
+After Homebrew and the two required formulae are installed, rerun the diagnostic script. Then download and verify the pinned PAPPL 1.4.10 source archive, configure it with explicit ARM64 and dependency paths, build it, run `testsuite/testpappl`, and create a minimal local-only Printer Application. Do not start hardware printing until the IPP attributes and job callback have been verified.
+
 Before writing the full adapter, build a minimal PAPPL executable on the target macOS SDK and confirm:
 
 - Pin PAPPL **1.4.10** for the first macOS compatibility spike. The PAPPL 1.4 documentation lists CUPS 2.2 or later as supported, so the reported macOS CUPS 2.3.4 meets that documented minimum. Do not use current PAPPL master for this spike: its newer requirements are CUPS 2.5 or libcups 3.0. Verify the exact 1.4.10 configure/build against this Mac before choosing the final packaging/linkage model.
