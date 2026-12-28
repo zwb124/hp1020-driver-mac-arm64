@@ -28,7 +28,8 @@ if [[ -z "$PAPPL_LIB" ]]; then echo "Missing staged PAPPL shared library." >&2; 
 
 # Match the exact ABI install-name expected by the already-linked executable.
 # The build output filename can differ (libpappl.dylib vs libpappl.1.dylib).
-PAPPL_RUNTIME_NAME="$(otool -L "$BIN/hp1020-printer-app" | awk '$1 ~ /libpappl[^/]*\.dylib$/ { n=$1; sub(/^.*\//, "", n); print n; exit }')"
+PAPPL_RUNTIME_DEP="$(otool -L "$BIN/hp1020-printer-app" | awk '/libpappl/ { print $1; exit }')"
+PAPPL_RUNTIME_NAME="${PAPPL_RUNTIME_DEP##*/}"
 if [[ -z "$PAPPL_RUNTIME_NAME" ]]; then
   echo "Could not determine the PAPPL runtime dependency from hp1020-printer-app." >&2
   otool -L "$BIN/hp1020-printer-app" >&2
@@ -64,7 +65,7 @@ while IFS= read -r dep; do
 done < <(otool -L "$BIN/hp1020-printer-app" | tail -n +2 | sed 's/^[[:space:]]*//' | awk '{print $1}')
 install_name_tool -add_rpath "@executable_path/../lib" "$BIN/hp1020-printer-app"
 
-APP_PAPPL_DEP="$(otool -L "$BIN/hp1020-printer-app" | awk '$1 ~ /libpappl[^/]*\.dylib$/ { print $1; exit }')"
+APP_PAPPL_DEP="$(otool -L "$BIN/hp1020-printer-app" | awk '/libpappl/ { print $1; exit }')"
 if [[ "$APP_PAPPL_DEP" != "@rpath/$PAPPL_RUNTIME_NAME" || ! -f "$LIB/$PAPPL_RUNTIME_NAME" ]]; then
   echo "PAPPL runtime dependency is not correctly staged: $APP_PAPPL_DEP" >&2
   ls -la "$LIB" >&2
