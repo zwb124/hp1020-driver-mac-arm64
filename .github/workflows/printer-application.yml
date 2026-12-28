@@ -1,4 +1,5 @@
 name: Printer Application ARM64 build
+# Build and package the current branch head on native Apple Silicon.
 
 on:
   push:
@@ -7,6 +8,7 @@ on:
       - ".github/workflows/printer-application.yml"
       - "packaging/**"
       - "docs/PRINTER-APPLICATION-PLAN.md"
+      - "docs/PRINTER-APPLICATION-IMPLEMENTATION.md"
       - "Cargo.toml"
       - "Cargo.lock"
       - "src/**"
