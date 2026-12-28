@@ -1,0 +1,138 @@
+#!/bin/bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PKGROOT="$ROOT/.build/pkgroot"
+APPROOT="$PKGROOT/Library/Printers/HP1020Printer"
+BIN="$APPROOT/bin"
+LIB="$APPROOT/lib"
+SCRIPTS="$ROOT/packaging/pkg-scripts"
+
+: "${HP1020_HOST:=10.164.16.91}"
+: "${HP1020_RAW_PORT:=9100}"
+: "${HP1020_IPP_PORT:=8631}"
+: "${HP1020_VERSION:=0.3.0}"
+
+if [[ ! -x "$ROOT/.build/bin/hp1020-printer-app" ]]; then
+  echo "Missing compiled Printer Application binary." >&2
+  exit 2
+fi
+if [[ ! -f "$ROOT/.build/pappl-1.4.10/stage/lib/libpappl.dylib" && ! -f "$ROOT/.build/pappl-1.4.10/stage/lib/libpappl.2.dylib" ]]; then
+  echo "Missing staged PAPPL shared library." >&2
+  exit 2
+fi
+
+rm -rf "$PKGROOT"
+mkdir -p "$BIN" "$LIB" "$APPROOT/firmware" "$APPROOT"
+install -m 0755 "$ROOT/.build/bin/hp1020-printer-app" "$BIN/hp1020-printer-app"
+
+PAPPL_LIB="$(find "$ROOT/.build/pappl-1.4.10/stage/lib" -maxdepth 1 -name 'libpappl*.dylib' -print -quit)"
+test -n "$PAPPL_LIB"
+cp -L "$PAPPL_LIB" "$LIB/"
+PAPPL_BASENAME="$(basename "$PAPPL_LIB")"
+install_name_tool -id "@rpath/$PAPPL_BASENAME" "$LIB/$PAPPL_BASENAME"
+
+OPENSSL_PREFIX="$(brew --prefix openssl@3)"
+for dylib in "$OPENSSL_PREFIX"/lib/libssl*.dylib "$OPENSSL_PREFIX"/lib/libcrypto*.dylib; do
+  [[ -f "$dylib" ]] || continue
+  cp -L "$dylib" "$LIB/"
+done
+
+# Rewrite non-system dependencies so the app is relocatable inside the package.
+for dylib in "$LIB"/*.dylib; do
+  while IFS= read -r dep; do
+    case "$dep" in
+      "$OPENSSL_PREFIX"/lib/*)
+        base="$(basename "$dep")"
+        install_name_tool -change "$dep" "@loader_path/$base" "$dylib" || true
+        ;;
+    esac
+  done < <(otool -L "$dylib" | tail -n +2 | sed 's/^[[:space:]]*//' | awk '{print $1}')
+done
+while IFS= read -r dep; do
+  case "$dep" in
+    "$ROOT"/.build/pappl-1.4.10/stage/lib/*)
+      install_name_tool -change "$dep" "@rpath/$(basename "$dep")" "$BIN/hp1020-printer-app" || true
+      ;;
+  esac
+done < <(otool -L "$BIN/hp1020-printer-app" | tail -n +2 | sed 's/^[[:space:]]*//' | awk '{print $1}')
+install_name_tool -add_rpath "@executable_path/../lib" "$BIN/hp1020-printer-app"
+
+cat > "$APPROOT/com.zwb124.hp1020-printer-app.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.zwb124.hp1020-printer-app</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Library/Printers/HP1020Printer/bin/hp1020-printer-app</string>
+    <string>--host</string><string>$HP1020_HOST</string>
+    <string>--port</string><string>$HP1020_RAW_PORT</string>
+    <string>--acl</string><string>/Library/Printers/HP1020Printer/firmware/hp1020.acl</string>
+    <string>--state</string><string>/Library/Application Support/HP1020Printer</string>
+    <string>--ipp-port</string><string>$HP1020_IPP_PORT</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/var/log/hp1020-printer-app.log</string>
+  <key>StandardErrorPath</key><string>/var/log/hp1020-printer-app.log</string>
+</dict>
+</plist>
+EOF
+
+mkdir -p "$SCRIPTS"
+cat > "$SCRIPTS/postinstall" <<'POST'
+#!/bin/bash
+set -e
+ACL_SRC="/Library/Printers/hp/laserjet/hplaserjetzjs.bundle/Contents/Resources/hp1020.acl"
+ACL_DST="/Library/Printers/HP1020Printer/firmware/hp1020.acl"
+LABEL="com.zwb124.hp1020-printer-app"
+PLIST="/Library/Printers/HP1020Printer/com.zwb124.hp1020-printer-app.plist"
+QUEUE="HP1020_Printer_Application"
+
+if [ ! -r "$ACL_SRC" ]; then
+  echo "Apple HP 1020 ACL firmware not found at $ACL_SRC" >&2
+  echo "Install the Apple HP LaserJet 1020 driver first; no firmware is bundled." >&2
+  exit 1
+fi
+install -d -o root -g wheel -m 0755 "$(dirname "$ACL_DST")"
+install -o root -g wheel -m 0644 "$ACL_SRC" "$ACL_DST"
+chown -R root:wheel /Library/Printers/HP1020Printer
+chmod 0755 /Library/Printers/HP1020Printer/bin/hp1020-printer-app
+
+launchctl bootout system "$PLIST" >/dev/null 2>&1 || true
+launchctl bootstrap system "$PLIST"
+launchctl kickstart -k "system/$LABEL"
+
+# Add a separate driverless queue; never remove or modify the legacy queue.
+i=0
+while [ "$i" -lt 20 ]; do
+  if /usr/sbin/lpadmin -p "$QUEUE" -E -v "ipp://127.0.0.1:8631/ipp/print" -m everywhere -D "HP LaserJet 1020 Plus (Printer Application)"; then
+    break
+  fi
+  i=$((i + 1))
+  sleep 2
+done
+/usr/sbin/cupsenable "$QUEUE" >/dev/null 2>&1 || true
+/usr/sbin/accept "$QUEUE" >/dev/null 2>&1 || true
+exit 0
+POST
+chmod 0755 "$SCRIPTS/postinstall"
+
+cat > "$SCRIPTS/preinstall" <<'PRE'
+#!/bin/bash
+set -e
+# Keep the existing legacy PPD/filter/backend queue intact.
+exit 0
+PRE
+chmod 0755 "$SCRIPTS/preinstall"
+
+mkdir -p "$ROOT/.build"
+pkgbuild --root "$PKGROOT" --scripts "$SCRIPTS" \
+  --identifier com.zwb124.hp1020-printer-app \
+  --version "$HP1020_VERSION" \
+  --install-location / \
+  "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
+
+file "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
