@@ -1,12 +1,12 @@
 # HP LaserJet 1020 / 1020 Plus — macOS ARM64 Network Driver
 
-Native Apple Silicon CUPS driver for an HP LaserJet 1020/1020 Plus attached to a network print server exposing a raw TCP print socket.
+Native Apple Silicon print support for an HP LaserJet 1020/1020 Plus connected through a network print server exposing a raw TCP print socket.
 
-**Status: experimental.** The ARM64 raster/JBIG/ZjStream pipeline and Apple ACL firmware framing are implemented, but the exact CM428 USB print-server path has not yet been validated by a physical print test.
+**Current status:** the legacy CUPS PPD/filter/backend package has passed a physical print test on an Apple Silicon Mac with the CM428 at TCP port 9100 (2026-12-28). A separate Printer Application migration is in progress on the `printer-application` branch; the tested legacy package remains the fallback until the replacement passes the same hardware test.
 
-## Included
+## Current legacy package
 
-- Native Rust CUPS raster filter; no Intel binary and no Rosetta 2.
+- Native Rust raster/JBIG/ZjStream pipeline; no Intel binary and no Rosetta 2.
 - Raw TCP backend for print servers, default port 9100.
 - Apple `hp1020.acl` firmware wrapper matching the ACL branch of foo2zjs `arm2hpdl`.
 - PPD for 1020 / 1020 Plus, 600 dpi, A4/Letter/Legal and toner controls.
@@ -15,9 +15,15 @@ Native Apple Silicon CUPS driver for an HP LaserJet 1020/1020 Plus attached to a
 
 The raster, JBIG1 and ZjStream implementation is adapted from UtkarshChandel/hp1020-macos-driver and licensed GPL-2.0-or-later. See NOTICE.
 
-## Firmware
+### Hardware validation
 
-The HP LaserJet 1020 requires firmware after power-on. The driver uses Apple's legacy `hp1020.acl` firmware (header `20050309`), not the HPLIP `.fw` file.
+On 2026-12-28, the package was installed on an Apple Silicon Mac and configured for a CM428 print server at `10.164.16.91:9100`. Both installed executables reported `arm64`, the Apple ACL firmware was present, CUPS accepted the job, and the HP LaserJet 1020 Plus physically printed the test page.
+
+This is a successful initial end-to-end test, not yet broad validation across macOS releases, sleep/wake cycles, printer power cycles, media sizes, or repeated jobs.
+
+### Firmware
+
+The HP LaserJet 1020 requires firmware after power-on. The legacy backend uses Apple's `hp1020.acl` firmware (header `20050309`), not the HPLIP `.fw` file.
 
 During package installation, a postinstall script copies the ACL from the existing Apple/HP driver bundle:
 
@@ -27,13 +33,25 @@ into the new driver's private location:
 
 `/Library/Printers/hp1020/firmware/hp1020.acl`
 
-If the old driver is not installed, install it first and rerun this package installer. The firmware is not bundled or redistributed by this project.
+The firmware is not bundled or redistributed by this project. The backend sends it as a separate RAW TCP session, closes it, waits five seconds, then sends the ZjStream job in a new session. The CM428 path has now passed one physical print test with this sequence.
 
-For troubleshooting, the backend accepts `HP1020_ACL_PATH` to override the firmware path. `HP1020_SKIP_FIRMWARE=1` skips transfer only when firmware has already been loaded since the printer's last power-on.
+## Printer Application migration
 
-The backend sends the firmware as a separate RAW TCP session, closes it, waits five seconds, then sends the ZjStream job in a new session. This follows the established foo2zjs firmware-download sequence, but some USB print servers may not correctly forward the firmware stream. A successful build or TCP connection does not prove compatibility.
+The `printer-application` branch is a parallel migration to a PAPPL-based IPP Everywhere Printer Application. It is intentionally separate from the tested legacy package.
 
-## Build
+The target architecture is:
+
+1. macOS submits a driverless IPP job to the local Printer Application.
+2. PAPPL advertises an IPP Everywhere printer and accepts standard raster jobs.
+3. A PAPPL raster callback passes monochrome page data and print options to the existing Rust ZjStream/JBIG engine.
+4. The application opens the CM428 RAW TCP connection, transfers the Apple ACL firmware when needed, waits for printer initialization, and sends the ZjStream job.
+5. The macOS queue is configured with the driverless `everywhere` model; no project PPD, CUPS filter registration, or custom CUPS backend is installed.
+
+PAPPL is the planned framework because it provides the IPP service, printer capabilities, job lifecycle, and network-device abstractions. The migration must first prove compatibility with the macOS build environment and the exact raster callback/data format before replacing any working component. The legacy branch/package remains available as a rollback.
+
+See [docs/PRINTER-APPLICATION-PLAN.md](docs/PRINTER-APPLICATION-PLAN.md) for design decisions and validation gates.
+
+## Build the legacy package
 
 On an Apple Silicon Mac with Xcode Command Line Tools and Rust:
 
@@ -44,7 +62,7 @@ packaging/build-pkg.sh
 
 The installer is written to `dist/HP-LaserJet-1020-ARM64-0.2.0.pkg`.
 
-## Install and configure
+## Install and configure the legacy package
 
 1. Make sure the legacy HP LaserJet 1020 driver is installed so the Apple ACL firmware can be copied.
 2. Install the generated package.
@@ -54,20 +72,16 @@ The installer is written to `dist/HP-LaserJet-1020-ARM64-0.2.0.pkg`.
 sudo /Library/Printers/hp1020/configure-printer.sh 10.164.16.91 9100
 ```
 
-Replace the example address if your print server changes.
-
 ## Verify architecture
 
 ```sh
 file /usr/libexec/cups/filter/rastertozjs
 file /usr/libexec/cups/backend/hp1020net
-lipo -archs /usr/libexec/cups/filter/rastertozjs
-lipo -archs /usr/libexec/cups/backend/hp1020net
 ```
 
 Both executables must report arm64 only.
 
-## Uninstall
+## Uninstall the legacy package
 
 ```sh
 sudo /Library/Printers/hp1020/uninstall.sh
