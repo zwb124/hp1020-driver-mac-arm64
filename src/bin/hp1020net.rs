@@ -65,8 +65,8 @@ fn firmware(a: SocketAddr) -> io::Result<()> {
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() == 1 {
-        // CUPS backend discovery protocol: no host is known until a queue URI is configured.
-        println!("direct hp1020net \"HP LaserJet 1020 network\" \"HP LaserJet 1020 via raw TCP\"");
+        // No fixed network target can be enumerated: the host is supplied when
+        // the queue is configured. An empty discovery response is intentional.
         return;
     }
     if args.len() < 6 || args.len() > 7 {
