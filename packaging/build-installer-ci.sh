@@ -2,6 +2,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+[[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || { echo "Installer packaging requires native Apple Silicon macOS." >&2; exit 2; }
 PKGROOT="$ROOT/.build/pkgroot"
 APPROOT="$PKGROOT/Library/Printers/HP1020Printer"
 BIN="$APPROOT/bin"
@@ -136,3 +138,4 @@ pkgbuild --root "$PKGROOT" --scripts "$SCRIPTS" \
   "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
 
 file "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
+shasum -a 256 "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
