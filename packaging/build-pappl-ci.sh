@@ -36,7 +36,9 @@ test "$(sed -n 's/^AC_INIT(\[pappl\], \[\([^]]*\)\].*/\1/p' "$SRC/configure.ac")
 cd "$SRC"
 ./configure --prefix="$PREFIX" --with-tls=openssl
 make -j"$JOBS"
-make check
+# PAPPL 1.4.10 does not define a top-level "check" target.
+# The full project build above compiles its testsuite binaries; the
+# printer application's IPP smoke test validates the library and adapter.
 make install
 
 test -f "$PREFIX/lib/pkgconfig/pappl2.pc" || test -f "$PREFIX/lib/pkgconfig/pappl.pc"
