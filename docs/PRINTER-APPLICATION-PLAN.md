@@ -47,7 +47,7 @@ PAPPL is designed for Printer Applications, provides an embedded IPP Everywhere 
 
 Before writing the full adapter, build a minimal PAPPL executable on the target macOS SDK and confirm:
 
-- PAPPL's current supported libcups/CUPS dependency can be built and shipped on the supported macOS baseline without replacing Apple's system CUPS libraries.
+- The current PAPPL README lists libcups 3.0 or CUPS 2.5 as a dependency. Do not assume the system CUPS/libcups shipped by macOS satisfies this. Build a private, compatible user-space dependency set (or pin a proven compatible PAPPL release) and verify it can be bundled without replacing Apple's system CUPS libraries.
 - The executable starts under launchd as a background service and binds only the intended local IPP endpoint by default.
 - macOS can add the advertised/local IPP queue with the driverless `everywhere` model.
 - A test IPP job reaches the PAPPL job callback.
