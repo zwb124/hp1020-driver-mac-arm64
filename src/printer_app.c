@@ -7,6 +7,8 @@
 #include <pappl/printer.h>
 #include <pappl/system.h>
 #include <cups/raster.h>
+#include <cups/http.h>
+#include <sys/socket.h>
 
 #include "hp1020_ffi.h"
 
