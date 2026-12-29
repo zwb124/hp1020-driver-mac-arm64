@@ -102,11 +102,15 @@ jobs:
         run: |
           set -euxo pipefail
           bash packaging/build-installer-ci.sh
-          pkgutil --check-signature .build/HP1020-Printer-Application-0.3.5-arm64.pkg || true
-          pkgutil --scripts .build/HP1020-Printer-Application-0.3.5-arm64.pkg | tee .build/package-scripts.txt
-          grep -q postinstall .build/package-scripts.txt
-          grep -q preinstall .build/package-scripts.txt
-          shasum -a 256 .build/HP1020-Printer-Application-0.3.5-arm64.pkg
+          PKG=".build/HP1020-Printer-Application-0.3.5-arm64.pkg"
+          pkgutil --check-signature "$PKG" || true
+          EXPANDED="$PWD/.build/package-expanded"
+          rm -rf "$EXPANDED"
+          pkgutil --expand-full "$PKG" "$EXPANDED"
+          test -x "$EXPANDED/Scripts/preinstall"
+          test -x "$EXPANDED/Scripts/postinstall"
+          ls -l "$EXPANDED/Scripts"
+          shasum -a 256 "$PKG"
 
       - name: Smoke-test the relocatable packaged executable
         run: |
