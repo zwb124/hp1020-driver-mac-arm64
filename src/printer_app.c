@@ -370,17 +370,8 @@ main(int argc, char *argv[])
   };
   papplSystemSetPrinterDrivers(system, 1, &driver, NULL, NULL, driver_callback, NULL);
 
-  pappl_printer_t *printer = papplPrinterCreate(
-      system, 1, "HP LaserJet 1020 Plus", "hp1020",
-      "MFG:HP;MDL:LaserJet 1020 Plus;CMD:PJL,ACL;CLS:PRINTER;",
-      "socket://127.0.0.1:9100");
-  if (!printer) {
-    fprintf(stderr, "Unable to create PAPPL printer\n");
-    papplSystemDelete(system);
-    return 1;
-  }
-
-  papplPrinterSetLocation(printer, "请在本机管理页面配置网络 IP 或选择 USB 设备");
+  // No printer target is baked into the package. The local PAPPL web interface
+  // lets the user add a discovered USB device or enter a network printer address.
   papplSystemRun(system);
   papplSystemDelete(system);
   return 0;
