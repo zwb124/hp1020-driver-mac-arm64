@@ -384,9 +384,11 @@ setup_page(pappl_client_t *client, void *data)
 {
   pappl_system_t *system = data;
   const char *status = NULL;
+  fprintf(stderr, "[setup] callback entered\\n");
   if (!papplClientHTMLAuthorize(client))
     return false;
 
+  fprintf(stderr, "[setup] authorized method=%d\\n", (int)papplClientGetMethod(client));
   if (papplClientGetMethod(client) == HTTP_STATE_POST) {
     cups_option_t *form = NULL;
     int num_form = papplClientGetForm(client, &form);
@@ -443,6 +445,7 @@ setup_page(pappl_client_t *client, void *data)
     cupsFreeOptions(num_form, form);
   }
 
+  fprintf(stderr, "[setup] rendering header\\n");
   papplClientHTMLHeader(client, "HP LaserJet 1020 - Add Printer", 0);
   papplClientHTMLPuts(client, "<h1>Add Printer</h1>\n");
   if (status) {
@@ -456,7 +459,9 @@ setup_page(pappl_client_t *client, void *data)
     "<p>Connection: <select name=\"device_uri\" id=\"device_uri\">\n"
     "<option value=\"\">Select USB device</option>\n");
   setup_device_data_t device_data = { client };
+  fprintf(stderr, "[setup] enumerating USB\\n");
   papplDeviceList(PAPPL_DEVTYPE_USB, setup_device_cb, &device_data, NULL, NULL);
+  fprintf(stderr, "[setup] USB enumeration complete\\n");
   papplClientHTMLPuts(client,
     "<option value=\"socket\">Network Printer (RAW/AppSocket)</option>\n"
     "</select></p>\n"
@@ -464,6 +469,7 @@ setup_page(pappl_client_t *client, void *data)
     "<p><button type=\"submit\">Add Printer</button></p>\n"
     "</form>\n");
   papplClientHTMLFooter(client);
+  fprintf(stderr, "[setup] response complete\\n");
   return true;
 }
 
