@@ -127,8 +127,8 @@ while [ "$i" -lt 10 ]; do
   if /usr/sbin/lpadmin -p "$QUEUE" -E -v "ipp://127.0.0.1:$IPP_PORT/ipp/print" -m everywhere -D "HP LaserJet 1020 Plus (Printer Application)" >>"$LPADMIN_LOG" 2>&1; then
     # lpadmin -E enables the destination and marks it ready to accept jobs.
     # The historical /usr/sbin/accept utility is not present on current macOS.
-    /usr/sbin/lpstat -p "$QUEUE" >/dev/null
-    /usr/sbin/lpstat -a "$QUEUE" >/dev/null
+    /usr/bin/lpstat -p "$QUEUE" >/dev/null
+    /usr/bin/lpstat -a "$QUEUE" >/dev/null
     exit 0
   fi
   i=$((i + 1))
