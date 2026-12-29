@@ -125,8 +125,10 @@ fi
 i=0
 while [ "$i" -lt 10 ]; do
   if /usr/sbin/lpadmin -p "$QUEUE" -E -v "ipp://127.0.0.1:$IPP_PORT/ipp/print" -m everywhere -D "HP LaserJet 1020 Plus (Printer Application)" >>"$LPADMIN_LOG" 2>&1; then
-    /usr/sbin/cupsenable "$QUEUE"
-    /usr/sbin/accept "$QUEUE"
+    # lpadmin -E enables the destination and marks it ready to accept jobs.
+    # The historical /usr/sbin/accept utility is not present on current macOS.
+    /usr/sbin/lpstat -p "$QUEUE" >/dev/null
+    /usr/sbin/lpstat -a "$QUEUE" >/dev/null
     exit 0
   fi
   i=$((i + 1))
@@ -151,6 +153,10 @@ chmod 0755 "$SCRIPTS/preinstall"
 test -x "$SCRIPTS/postinstall"
 test -x "$SCRIPTS/preinstall"
 bash -n "$SCRIPTS/postinstall" "$SCRIPTS/preinstall"
+if grep -nE '(^|[[:space:]])/usr/sbin/accept([[:space:]]|$)' "$SCRIPTS/postinstall"; then
+  echo "Installer must not depend on the removed macOS accept utility." >&2
+  exit 2
+fi
 
 mkdir -p "$ROOT/.build"
 pkgbuild --root "$PKGROOT" --scripts "$SCRIPTS" \
