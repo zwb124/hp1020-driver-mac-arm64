@@ -23,8 +23,8 @@ brew list --versions libusb >/dev/null 2>&1 || brew install libusb
 OPENSSL_PREFIX="$(brew --prefix openssl@3)"
 LIBUSB_PREFIX="$(brew --prefix libusb)"
 export PKG_CONFIG_PATH="$OPENSSL_PREFIX/lib/pkgconfig:$LIBUSB_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-export CPPFLAGS="-I$OPENSSL_PREFIX/include ${CPPFLAGS:-}"
-export LDFLAGS="-L$OPENSSL_PREFIX/lib ${LDFLAGS:-}"
+export CPPFLAGS="-I$OPENSSL_PREFIX/include -I$LIBUSB_PREFIX/include ${CPPFLAGS:-}"
+export LDFLAGS="-L$OPENSSL_PREFIX/lib -L$LIBUSB_PREFIX/lib ${LDFLAGS:-}"
 export CFLAGS="-arch arm64 -O2 ${CFLAGS:-}"
 
 if [[ ! -d "$SRC/.git" ]]; then
@@ -36,7 +36,8 @@ git -C "$SRC" checkout --detach v1.4.10
 test "$(sed -n 's/^AC_INIT(\[pappl\], \[\([^]]*\)\].*/\1/p' "$SRC/configure.ac")" = "1.4.10"
 
 cd "$SRC"
-./configure --prefix="$PREFIX" --with-tls=openssl
+./configure --prefix="$PREFIX" --with-tls=openssl --enable-libusb
+ grep -qi libusb config.log || { echo "PAPPL was not configured with libusb support." >&2; exit 2; }
 make -j"$JOBS"
 # PAPPL 1.4.10 does not define a top-level "check" target.
 # The full project build above compiles its testsuite binaries; the
