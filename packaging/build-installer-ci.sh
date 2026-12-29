@@ -97,6 +97,10 @@ chown -R root:wheel "$APPROOT"
 chmod 0755 "$APPROOT/bin/hp1020-printer-app"
 chmod 0644 "$ACL_DST"
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$APPROOT/bin/hp1020-printer-app"
+for dylib in "$APPROOT"/lib/*.dylib; do
+  [ -f "$dylib" ] || continue
+  /usr/bin/codesign --verify --strict --verbose=2 "$dylib"
+done
 
 launchctl bootout system "$PLIST" >/dev/null 2>&1 || true
 launchctl bootstrap system "$PLIST"
