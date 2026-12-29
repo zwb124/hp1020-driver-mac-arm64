@@ -4,19 +4,20 @@ Native Apple Silicon printing for HP LaserJet 1020 / 1020 Plus printers connecte
 
 ## Project status
 
-**Stable release: Printer Application 0.3.8 (ARM64).** On 2026-12-29, the user confirmed that the 0.3.8 package installed on an Apple Silicon Mac and physically printed successfully through the CM428 to an HP LaserJet 1020 Plus.
+**Stable baseline: Printer Application 0.3.8 (ARM64). The 0.4.0 development line adds user-configurable RAW TCP and local USB transports while preserving the HP 1020 raster/JBIG/ZjStream engine.** On 2026-12-29, the user confirmed that the 0.3.8 package installed on an Apple Silicon Mac and physically printed successfully through the CM428 to an HP LaserJet 1020 Plus.
 
 The legacy CUPS PPD/filter/backend package is retained as a separate fallback. The Printer Application does not overwrite its filter/backend files or remove its queue. Keep the legacy queue until you have independently confirmed the new queue is reliable in day-to-day use.
 
 ## Current release
 
-- Package: `HP1020-Printer-Application-0.3.8-arm64.pkg`
+- Package: `HP1020-Printer-Application-0.4.0-arm64.pkg` (development build)
 - Architecture: Apple Silicon / arm64
 - PAPPL: 1.4.10
 - Local IPP endpoint: `ipp://127.0.0.1:8631/ipp/print`
 - Automatically created CUPS queue: `HP1020_Printer_Application`
-- Network printer transport: RAW TCP, default port 9100
-- Default target baked into this CI package: `10.164.16.91:9100`
+- Network printer transport: PAPPL AppSocket (`socket://host:port`), default port 9100
+- Local USB transport: PAPPL USB (`usb://...`), with device discovery when libusb is available
+- No printer IP address is baked into the 0.4.0 package; the initial queue is a local placeholder until configured
 - Tested host: macOS 27.3.1 (build 26C91), CUPS 2.3.4, Apple Silicon
 - Installer package is not Developer ID signed/notarized. macOS may require opening it via Finder's contextual menu or approving it in Privacy & Security.
 
@@ -45,13 +46,13 @@ Network print server (tested: UGREEN CM428)
 HP LaserJet 1020 / 1020 Plus
 ```
 
-PAPPL handles IPP, printer capabilities and job lifecycle; the Rust engine handles the HP-specific raster/JBIG/ZjStream path and Apple ACL firmware transfer.
+PAPPL handles IPP, printer capabilities, device discovery, USB/AppSocket transport and job lifecycle; the Rust engine handles the HP-specific raster/JBIG/ZjStream path and Apple ACL firmware wrapping.
 
 ## Install and configure
 
 See the Chinese step-by-step guide: [docs/INSTALL-zh-CN.md](docs/INSTALL-zh-CN.md).
 
-The installer installs the app, bundled runtime libraries and ACL firmware, registers the launchd service, starts it, waits for the local IPP endpoint, and creates the CUPS queue. The default network host/port are embedded in the launchd plist by the build; edit that plist and restart the service to use a different print-server address.
+The installer installs the app, bundled runtime libraries (including libusb) and ACL firmware, registers the launchd service, starts it, waits for the local IPP endpoint, and creates the CUPS queue. Open `http://127.0.0.1:8631/` to configure the printer. Choose a discovered USB device or set a network device URI such as `socket://192.168.1.100:9100`. Configuration is stored by PAPPL in the application state directory.
 
 ## Diagnostics
 
