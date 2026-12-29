@@ -2,14 +2,11 @@
 
 Native Apple Silicon printing for HP LaserJet 1020 / 1020 Plus printers connected through a network print server exposing a RAW TCP socket (tested with UGREEN CM428 on port 9100).
 
-<details>
-<summary>Project status</summary>
+## Project status
 
 **Stable release: Printer Application 0.3.8 (ARM64).** On 2026-12-29, the user confirmed that the 0.3.8 package installed on an Apple Silicon Mac and physically printed successfully through the CM428 to an HP LaserJet 1020 Plus.
 
-The legacy CUPS PPD/filter/backend package is retained as a separate fallback. The Printer Application does not overwrite its filter/backend files or remove its queue. Keep the legacy queue until you have independently confirmed the new queue is reliable in your own day-to-day use.
-
-</details>
+The legacy CUPS PPD/filter/backend package is retained as a separate fallback. The Printer Application does not overwrite its filter/backend files or remove its queue. Keep the legacy queue until you have independently confirmed the new queue is reliable in day-to-day use.
 
 ## Current release
 
@@ -17,9 +14,9 @@ The legacy CUPS PPD/filter/backend package is retained as a separate fallback. T
 - Architecture: Apple Silicon / arm64
 - PAPPL: 1.4.10
 - Local IPP endpoint: `ipp://127.0.0.1:8631/ipp/print`
-- Suggested CUPS queue name: `HP1020_Printer_Application`
+- Automatically created CUPS queue: `HP1020_Printer_Application`
 - Network printer transport: RAW TCP, default port 9100
-- Printer: HP LaserJet 1020 / 1020 Plus
+- Default target baked into this CI package: `10.164.16.91:9100`
 - Tested host: macOS 27.3.1 (build 26C91), CUPS 2.3.4, Apple Silicon
 - Installer package is not Developer ID signed/notarized. macOS may require opening it via Finder's contextual menu or approving it in Privacy & Security.
 
@@ -48,25 +45,13 @@ Network print server (tested: UGREEN CM428)
 HP LaserJet 1020 / 1020 Plus
 ```
 
-The application provides the IPP Printer Application service. PAPPL handles IPP, printer capabilities and job lifecycle; the Rust engine handles the HP-specific raster/JBIG/ZjStream path and Apple ACL firmware transfer.
+PAPPL handles IPP, printer capabilities and job lifecycle; the Rust engine handles the HP-specific raster/JBIG/ZjStream path and Apple ACL firmware transfer.
 
 ## Install and configure
 
 See the Chinese step-by-step guide: [docs/INSTALL-zh-CN.md](docs/INSTALL-zh-CN.md).
 
-In brief:
-
-1. Install `HP1020-Printer-Application-0.3.8-arm64.pkg`.
-2. Confirm the service is running:
-   ```sh
-   sudo launchctl print system/com.zwb124.hp1020-printer-app
-   ```
-3. Add the local IPP printer if the installer has not already added it:
-   ```sh
-   sudo lpadmin -p HP1020_Printer_Application -E \
-     -v ipp://127.0.0.1:8631/ipp/print -m everywhere
-   ```
-4. Confirm the queue and submit a PDF test page.
+The installer installs the app, bundled runtime libraries and ACL firmware, registers the launchd service, starts it, waits for the local IPP endpoint, and creates the CUPS queue. The default network host/port are embedded in the launchd plist by the build; edit that plist and restart the service to use a different print-server address.
 
 ## Diagnostics
 
@@ -75,6 +60,8 @@ sudo launchctl print system/com.zwb124.hp1020-printer-app
 lpstat -t
 lpstat -v
 ```
+
+The application log is `/var/log/hp1020-printer-app.log`; the install-time queue setup log is `/var/log/hp1020-printer-app-install.log`.
 
 See [docs/TROUBLESHOOTING-zh-CN.md](docs/TROUBLESHOOTING-zh-CN.md) for service, queue, connection and recovery checks.
 
@@ -88,7 +75,7 @@ Legacy source and instructions: [main branch](https://github.com/zwb124/hp1020-d
 
 ## Firmware
 
-The HP LaserJet 1020 family requires its device firmware to be loaded after power-on. The project uses Apple's HP 1020 ACL firmware when available; it does not substitute the HPLIP `.fw` file. Firmware is HP/Apple property and is not redistributed in this repository. The tested CM428 transport sends firmware and print data in separate RAW TCP sessions.
+The installer bundles the HP 1020 ACL firmware as `/Library/Printers/HP1020Printer/firmware/hp1020.acl`. The CI packaging script fetches it from a pinned source revision in `anxkhn/hp1020-driver-mac` and records the source commit in `FIRMWARE-NOTICE.txt`. The firmware is HP's property; see that notice for provenance and rights. The application sends firmware and print data in separate RAW TCP sessions.
 
 ## Build and CI
 
