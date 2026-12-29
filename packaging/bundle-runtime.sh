@@ -6,6 +6,7 @@ BIN="$2"
 LIB="$3"
 PAPPL_STAGE="$4"
 OPENSSL_PREFIX="$5"
+LIBUSB_PREFIX="$6"
 
 is_system_dependency() {
   case "$1" in
@@ -20,7 +21,7 @@ resolve_dependency() {
   case "$dep" in
     @rpath/*)
       name="$(printf '%s' "$dep" | sed 's#^@rpath/##')"
-      for dir in "$LIB" "$PAPPL_STAGE/lib" "$PAPPL_STAGE/lib64" "$OPENSSL_PREFIX/lib"; do
+      for dir in "$LIB" "$PAPPL_STAGE/lib" "$PAPPL_STAGE/lib64" "$OPENSSL_PREFIX/lib" "$LIBUSB_PREFIX/lib"; do
         candidate="$dir/$name"
         if [ -f "$candidate" ]; then printf '%s\n' "$candidate"; return 0; fi
       done
