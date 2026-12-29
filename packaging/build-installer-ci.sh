@@ -159,9 +159,14 @@ pkgbuild --root "$PKGROOT" --scripts "$SCRIPTS" \
   --install-location / \
   "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
 
-SCRIPT_LIST="$(pkgutil --scripts "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg")"
-printf '%s\\n' "$SCRIPT_LIST" | grep -q 'postinstall'
-printf '%s\\n' "$SCRIPT_LIST" | grep -q 'preinstall'
+# pkgutil on macOS does not provide a --scripts option. Expand the flat package
+# and verify the actual executable installer scripts embedded in its Scripts dir.
+PKG_EXPANDED="$ROOT/.build/pkg-script-audit"
+rm -rf "$PKG_EXPANDED"
+pkgutil --expand-full "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg" "$PKG_EXPANDED"
+test -x "$PKG_EXPANDED/Scripts/preinstall"
+test -x "$PKG_EXPANDED/Scripts/postinstall"
+ls -l "$PKG_EXPANDED/Scripts"
 
 PAYLOAD_LIST="$(pkgutil --payload-files "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg")"
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/firmware/hp1020.acl'
