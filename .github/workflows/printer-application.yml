@@ -83,7 +83,7 @@ jobs:
             sleep 1
           done
           test "$READY" = 1
-          curl -fLsS http://127.0.0.1:8631/ | tee .build/ipp-smoke/web-interface.html
+          curl -fLsS http://127.0.0.1:8631/addprinter | tee .build/ipp-smoke/web-interface.html
           grep -qi "Add Printer" .build/ipp-smoke/web-interface.html
 
       - name: Build macOS ARM64 installer package
@@ -151,7 +151,7 @@ jobs:
             sleep 1
           done
           test "$READY" = 1
-          curl -fLsS http://127.0.0.1:8633/ | tee .build/pkg-extracted-smoke-web.html
+          curl -fLsS http://127.0.0.1:8633/addprinter | tee .build/pkg-extracted-smoke-web.html
           grep -qi "Add Printer" .build/pkg-extracted-smoke-web.html
 
       - name: Upload framework build for subsequent app packaging
