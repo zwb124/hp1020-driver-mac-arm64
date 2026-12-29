@@ -19,12 +19,6 @@
 #include <unistd.h>
 
 typedef struct {
-  char host[256];
-  unsigned port;
-  char acl_path[1024];
-} app_config_t;
-
-typedef struct {
   void *engine_job;
   unsigned char *page;
   size_t page_bytes;
@@ -34,52 +28,6 @@ typedef struct {
   unsigned next_y;
   bool failed;
 } job_context_t;
-
-static app_config_t g_config;
-
-static bool
-device_open(pappl_device_t *device, const char *uri, const char *name)
-{
-  (void)name;
-  papplDeviceSetData(device, strdup(uri));
-  return papplDeviceGetData(device) != NULL;
-}
-
-static void
-device_close(pappl_device_t *device)
-{
-  free(papplDeviceGetData(device));
-  papplDeviceSetData(device, NULL);
-}
-
-static ssize_t
-device_read(pappl_device_t *device, void *buffer, size_t bytes)
-{
-  (void)device; (void)buffer; (void)bytes;
-  return 0;
-}
-
-static ssize_t
-device_write(pappl_device_t *device, const void *buffer, size_t bytes)
-{
-  (void)device; (void)buffer;
-  return (ssize_t)bytes;
-}
-
-static pappl_preason_t
-device_status(pappl_device_t *device)
-{
-  (void)device;
-  return 0;
-}
-
-static char *
-device_id(pappl_device_t *device, char *buffer, size_t bufsize)
-{
-  (void)device;
-  snprintf(buffer, bufsize, "MFG:HP;MDL:LaserJet 1020;CMD:PJL,ACL;CLS:PRINTER;");
-  return buffer;
-}
 
 static unsigned
 paper_code(const char *name)
@@ -204,18 +152,47 @@ raster_end_job(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t *de
     return false;
   }
 
-  int status = hp1020_send_job(g_config.host, (uint16_t)g_config.port,
-                               g_config.acl_path, bytes, length);
-  hp1020_buffer_free(bytes, length);
-  free(ctx);
-  papplJobSetData(job, NULL);
-
-  if (status != 0) {
-    papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "HP 1020 network transport failed (%d)", status);
+  pappl_printer_t *printer = papplJobGetPrinter(job);
+  const char *device_uri = printer ? papplPrinterGetDeviceURI(printer) : NULL;
+  uint8_t *firmware = NULL;
+  size_t firmware_length = 0;
+  int status = hp1020_wrap_acl(g_config.acl_path, &firmware, &firmware_length);
+  if (status != 0 || !device_uri || !*device_uri) {
+    if (firmware) hp1020_buffer_free(firmware, firmware_length);
+    hp1020_buffer_free(bytes, length);
+    free(ctx);
+    papplJobSetData(job, NULL);
+    papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Unable to prepare firmware or resolve printer device URI (%d)", status);
     return false;
   }
 
-  papplLogJob(job, PAPPL_LOGLEVEL_INFO, "HP 1020 job sent successfully");
+  pappl_device_t *transport = papplDeviceOpen(device_uri, "HP 1020 firmware initialization", NULL, NULL);
+  if (!transport) status = -20;
+  if (status == 0) {
+    ssize_t written = papplDeviceWrite(transport, firmware, firmware_length);
+    if (written != (ssize_t)firmware_length || !papplDeviceFlush(transport)) status = -21;
+    papplDeviceClose(transport);
+  }
+  hp1020_buffer_free(firmware, firmware_length);
+  if (status == 0) {
+    sleep(5);
+    transport = papplDeviceOpen(device_uri, papplJobGetName(job), NULL, NULL);
+    if (!transport) status = -22;
+  }
+  if (status == 0) {
+    ssize_t written = papplDeviceWrite(transport, bytes, length);
+    if (written != (ssize_t)length || !papplDeviceFlush(transport)) status = -23;
+    papplDeviceClose(transport);
+  }
+
+  hp1020_buffer_free(bytes, length);
+  free(ctx);
+  papplJobSetData(job, NULL);
+  if (status != 0) {
+    papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "HP 1020 device transport failed (%d) for %s", status, device_uri);
+    return false;
+  }
+  papplLogJob(job, PAPPL_LOGLEVEL_INFO, "HP 1020 job sent successfully via %s", device_uri);
   return true;
 }
 
@@ -285,7 +262,7 @@ driver_callback(pappl_system_t *system, const char *driver_name, const char *dev
 static void
 usage(const char *name)
 {
-  fprintf(stderr, "Usage: %s --host IP --port 9100 --acl /path/to/hp1020.acl [--state DIR] [--ipp-port PORT]\n", name);
+  fprintf(stderr, "Usage: %s --acl /path/to/hp1020.acl [--state DIR] [--ipp-port PORT]\n", name);
 }
 
 int
@@ -295,11 +272,7 @@ main(int argc, char *argv[])
   int ipp_port = 0;
 
   for (int i = 1; i < argc; i++) {
-    if (!strcmp(argv[i], "--host") && i + 1 < argc) {
-      snprintf(g_config.host, sizeof(g_config.host), "%s", argv[++i]);
-    } else if (!strcmp(argv[i], "--port") && i + 1 < argc) {
-      g_config.port = (unsigned)strtoul(argv[++i], NULL, 10);
-    } else if (!strcmp(argv[i], "--acl") && i + 1 < argc) {
+    if (!strcmp(argv[i], "--acl") && i + 1 < argc) {
       snprintf(g_config.acl_path, sizeof(g_config.acl_path), "%s", argv[++i]);
     } else if (!strcmp(argv[i], "--state") && i + 1 < argc) {
       state_dir = argv[++i];
@@ -311,8 +284,7 @@ main(int argc, char *argv[])
     }
   }
 
-  if (!g_config.host[0] || !g_config.port || !g_config.acl_path[0] ||
-      access(g_config.acl_path, R_OK) != 0) {
+  if (!g_config.acl_path[0] || access(g_config.acl_path, R_OK) != 0) {
     usage(argv[0]);
     return 2;
   }
@@ -322,15 +294,8 @@ main(int argc, char *argv[])
     return 1;
   }
 
-  papplDeviceAddScheme("hp1020", PAPPL_DEVTYPE_CUSTOM_NETWORK, NULL,
-                       device_open, device_close, device_read, device_write,
-                       device_status, device_id);
-
-  char device_uri[512];
-  snprintf(device_uri, sizeof(device_uri), "hp1020://%s:%u", g_config.host, g_config.port);
-
   pappl_system_t *system = papplSystemCreate(
-      PAPPL_SOPTIONS_NONE,
+      PAPPL_SOPTIONS_MULTI_QUEUE | PAPPL_SOPTIONS_WEB_INTERFACE | PAPPL_SOPTIONS_WEB_LOG,
       "HP LaserJet 1020 Printer Application", ipp_port, NULL,
       state_dir, NULL, PAPPL_LOGLEVEL_INFO, NULL, false);
   if (!system) {
@@ -339,7 +304,7 @@ main(int argc, char *argv[])
   }
 
   // PAPPL does not start accepting IPP connections until listeners are added.
-  if (!papplSystemAddListeners(system, NULL)) {
+  if (!papplSystemAddListeners(system, "127.0.0.1")) {
     fprintf(stderr, "Unable to add PAPPL network listeners\n");
     papplSystemDelete(system);
     return 1;
@@ -356,14 +321,14 @@ main(int argc, char *argv[])
   pappl_printer_t *printer = papplPrinterCreate(
       system, 1, "HP LaserJet 1020 Plus", "hp1020",
       "MFG:HP;MDL:LaserJet 1020 Plus;CMD:PJL,ACL;CLS:PRINTER;",
-      device_uri);
+      "socket://127.0.0.1:9100");
   if (!printer) {
     fprintf(stderr, "Unable to create PAPPL printer\n");
     papplSystemDelete(system);
     return 1;
   }
 
-  papplPrinterSetLocation(printer, "Network");
+  papplPrinterSetLocation(printer, "请在本机管理页面配置网络 IP 或选择 USB 设备");
   papplSystemRun(system);
   papplSystemDelete(system);
   return 0;
