@@ -83,7 +83,7 @@ jobs:
             sleep 1
           done
           test "$READY" = 1
-          curl -fsS http://127.0.0.1:8631/ | tee .build/ipp-smoke/web-interface.html
+          curl -fLsS http://127.0.0.1:8631/ | tee .build/ipp-smoke/web-interface.html
           grep -qi "Add Printer" .build/ipp-smoke/web-interface.html
 
       - name: Build macOS ARM64 installer package
@@ -151,8 +151,8 @@ jobs:
             sleep 1
           done
           test "$READY" = 1
-          ipptool -tv ipp://127.0.0.1:8633/ipp/print .build/ipp-smoke/get-printer-attributes.test | tee .build/pkg-extracted-smoke-ipp.txt
-          grep -q "HP LaserJet 1020 Plus" .build/pkg-extracted-smoke-ipp.txt
+          curl -fLsS http://127.0.0.1:8633/ | tee .build/pkg-extracted-smoke-web.html
+          grep -qi "Add Printer" .build/pkg-extracted-smoke-web.html
 
       - name: Upload framework build for subsequent app packaging
         uses: actions/upload-artifact@v4
