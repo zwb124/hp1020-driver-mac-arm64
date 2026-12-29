@@ -139,7 +139,7 @@ launchctl print "system/$LABEL" >&2 || true
 /usr/bin/tail -100 /var/log/hp1020-printer-app.log >&2 || true
 exit 1
 POST
-
+chmod 0755 "$SCRIPTS/postinstall"
 
 cat > "$SCRIPTS/preinstall" <<'PRE'
 #!/bin/bash
@@ -148,6 +148,8 @@ set -e
 exit 0
 PRE
 chmod 0755 "$SCRIPTS/preinstall"
+test -x "$SCRIPTS/postinstall"
+test -x "$SCRIPTS/preinstall"
 bash -n "$SCRIPTS/postinstall" "$SCRIPTS/preinstall"
 
 mkdir -p "$ROOT/.build"
@@ -156,6 +158,10 @@ pkgbuild --root "$PKGROOT" --scripts "$SCRIPTS" \
   --version "$HP1020_VERSION" \
   --install-location / \
   "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
+
+SCRIPT_LIST="$(pkgutil --scripts "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg")"
+printf '%s\\n' "$SCRIPT_LIST" | grep -q 'postinstall'
+printf '%s\\n' "$SCRIPT_LIST" | grep -q 'preinstall'
 
 PAYLOAD_LIST="$(pkgutil --payload-files "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg")"
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/firmware/hp1020.acl'
