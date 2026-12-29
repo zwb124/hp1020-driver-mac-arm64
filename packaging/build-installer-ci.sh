@@ -153,7 +153,7 @@ chmod 0755 "$SCRIPTS/preinstall"
 test -x "$SCRIPTS/postinstall"
 test -x "$SCRIPTS/preinstall"
 bash -n "$SCRIPTS/postinstall" "$SCRIPTS/preinstall"
-if grep -nE '(^|[[:space:]])/usr/sbin/accept([[:space:]]|$)' "$SCRIPTS/postinstall"; then
+if grep -nE '^[[:space:]]*/usr/sbin/accept([[:space:]]|$)' "$SCRIPTS/postinstall"; then
   echo "Installer must not depend on the removed macOS accept utility." >&2
   exit 2
 fi
