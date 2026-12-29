@@ -17,7 +17,7 @@ The legacy CUPS PPD/filter/backend package is retained as a separate fallback. T
 - Automatically created CUPS queue: `HP1020_Printer_Application`
 - Network printer transport: PAPPL AppSocket (`socket://host:port`), default port 9100
 - Local USB transport: PAPPL USB (`usb://...`), with device discovery when libusb is available
-- No printer IP address is baked into the 0.4.0 package; the initial queue is a local placeholder until configured
+- No printer IP address or placeholder printer is baked into the 0.4.0 package; the user adds a device in the local PAPPL web interface
 - Tested host: macOS 27.3.1 (build 26C91), CUPS 2.3.4, Apple Silicon
 - Installer package is not Developer ID signed/notarized. macOS may require opening it via Finder's contextual menu or approving it in Privacy & Security.
 
@@ -52,7 +52,7 @@ PAPPL handles IPP, printer capabilities, device discovery, USB/AppSocket transpo
 
 See the Chinese step-by-step guide: [docs/INSTALL-zh-CN.md](docs/INSTALL-zh-CN.md).
 
-The installer installs the app, bundled runtime libraries (including libusb) and ACL firmware, registers the launchd service, starts it, waits for the local IPP endpoint, and creates the CUPS queue. Open `http://127.0.0.1:8631/` to configure the printer. Choose a discovered USB device or set a network device URI such as `socket://192.168.1.100:9100`. Configuration is stored by PAPPL in the application state directory.
+The installer installs the app, bundled runtime libraries (including libusb) and ACL firmware, registers the launchd service, starts it, waits for the local IPP endpoint, and creates the CUPS queue. Open `http://127.0.0.1:8631/` and choose Add Printer. Select a discovered USB device or enter the network printer IP/hostname (RAW/AppSocket port 9100). On a fresh install, run `sudo /Library/Printers/HP1020Printer/bin/configure-cups-queue` after adding the first printer to create the macOS IPP Everywhere queue. Configuration is stored by PAPPL in the application state directory.
 
 ## Diagnostics
 
