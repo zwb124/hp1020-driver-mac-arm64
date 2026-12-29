@@ -377,12 +377,13 @@ setup_device_cb(const char *device_info, const char *device_uri,
   return false;
 }
 
-static void
-setup_page(pappl_client_t *client, pappl_system_t *system)
+static bool
+setup_page(pappl_client_t *client, void *data)
 {
+  pappl_system_t *system = data;
   const char *status = NULL;
   if (!papplClientHTMLAuthorize(client))
-    return;
+    return false;
 
   if (papplClientGetMethod(client) == HTTP_STATE_POST) {
     cups_option_t *form = NULL;
@@ -432,7 +433,7 @@ setup_page(pappl_client_t *client, pappl_system_t *system)
         if (printer) {
           cupsFreeOptions(num_form, form);
           papplClientRespondRedirect(client, HTTP_STATUS_FOUND, "/ipp/print");
-          return;
+          return true;
         }
         status = strerror(errno);
       }
@@ -461,6 +462,7 @@ setup_page(pappl_client_t *client, pappl_system_t *system)
     "<p><button type=\"submit\">Add Printer</button></p>\n"
     "</form>\n");
   papplClientHTMLFooter(client);
+  return true;
 }
 
 static void
