@@ -102,6 +102,8 @@ for dylib in "$LIB"/*.dylib; do
     [ -n "$old_rpath" ] || continue
     install_name_tool -delete_rpath "$old_rpath" "$dylib"
   done < <(otool -l "$dylib" | awk '$1 == "cmd" && $2 == "LC_RPATH" { getline; getline; print $2 }')
+  # Preserve upstream @rpath load commands by resolving them against this bundle directory.
+  install_name_tool -add_rpath "@loader_path" "$dylib" 2>/dev/null || true
   while IFS= read -r dep; do
     [ -n "$dep" ] || continue
     is_system_dependency "$dep" && continue
@@ -131,6 +133,10 @@ for dylib in "$LIB"/*.dylib; do
     case "$dep" in
       @loader_path/*)
         [ -f "$LIB/$(printf '%s' "$dep" | sed 's#^@loader_path/##')" ] || { echo "Broken dylib dependency in $dylib: $dep" >&2; exit 2; }
+        ;;
+      @rpath/*)
+        [ -f "$LIB/$(printf '%s' "$dep" | sed 's#^@rpath/##')" ] || { echo "Broken @rpath dylib dependency in $dylib: $dep" >&2; exit 2; }
+        otool -l "$dylib" | grep -A2 'cmd LC_RPATH' | grep -Fq '@loader_path' || { echo "Missing @loader_path rpath in $dylib for $dep" >&2; exit 2; }
         ;;
       *) echo "Non-relocatable dylib dependency in $dylib: $dep" >&2; exit 2 ;;
     esac
