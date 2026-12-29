@@ -18,9 +18,11 @@ done
 
 brew list --versions pkgconf >/dev/null 2>&1 || brew install pkgconf
 brew list --versions openssl@3 >/dev/null 2>&1 || brew install openssl@3
+brew list --versions libusb >/dev/null 2>&1 || brew install libusb
 
 OPENSSL_PREFIX="$(brew --prefix openssl@3)"
-export PKG_CONFIG_PATH="$OPENSSL_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+LIBUSB_PREFIX="$(brew --prefix libusb)"
+export PKG_CONFIG_PATH="$OPENSSL_PREFIX/lib/pkgconfig:$LIBUSB_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 export CPPFLAGS="-I$OPENSSL_PREFIX/include ${CPPFLAGS:-}"
 export LDFLAGS="-L$OPENSSL_PREFIX/lib ${LDFLAGS:-}"
 export CFLAGS="-arch arm64 -O2 ${CFLAGS:-}"
@@ -50,6 +52,8 @@ TARGET_ARCH=arm64
 HOST_OS=$(sw_vers -productVersion)
 CUPS_VERSION=$(/usr/bin/cups-config --version)
 OPENSSL_PREFIX=$OPENSSL_PREFIX
+LIBUSB_PREFIX=$LIBUSB_PREFIX
+LIBUSB_VERSION=$(pkg-config --modversion libusb-1.0)
 PREFIX=$PREFIX
 EOF
 cat "$BUILD/build-manifest.txt"
