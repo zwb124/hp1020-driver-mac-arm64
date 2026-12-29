@@ -541,7 +541,6 @@ main(int argc, char *argv[])
 
   // Keep PAPPL in single-queue mode so the established /ipp/print resource
   // remains stable. Provide a small setup page without enabling MULTI_QUEUE.
-  papplSystemAddResourceCallback(system, "/", "text/html", setup_page, system);
   papplSystemAddResourceCallback(system, "/addprinter", "text/html", setup_page, system);
 
   // No printer target is baked into the package. The local PAPPL web interface
