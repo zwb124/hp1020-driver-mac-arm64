@@ -3,7 +3,7 @@ name: Printer Application ARM64 build
 
 on:
   push:
-    branches: [printer-application]
+    branches: [main, "feature/0.4.0-network-usb-config"]
     paths:
       - ".github/workflows/printer-application.yml"
       - "packaging/**"
@@ -13,7 +13,7 @@ on:
       - "Cargo.lock"
       - "src/**"
   pull_request:
-    branches: [printer-application]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
