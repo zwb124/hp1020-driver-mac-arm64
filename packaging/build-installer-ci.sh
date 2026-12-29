@@ -144,6 +144,7 @@ set -e
 exit 0
 PRE
 chmod 0755 "$SCRIPTS/preinstall"
+bash -n "$SCRIPTS/postinstall" "$SCRIPTS/preinstall"
 
 mkdir -p "$ROOT/.build"
 pkgbuild --root "$PKGROOT" --scripts "$SCRIPTS" \
