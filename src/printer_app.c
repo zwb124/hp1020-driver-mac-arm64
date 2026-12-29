@@ -443,6 +443,10 @@ setup_page(pappl_client_t *client, void *data)
     cupsFreeOptions(num_form, form);
   }
 
+  // Custom PAPPL resource callbacks must start the HTTP response before writing HTML.
+  if (!papplClientRespond(client, HTTP_STATUS_OK, NULL, "text/html", 0, 0))
+    return false;
+
   papplClientHTMLHeader(client, "HP LaserJet 1020 - Add Printer", 0);
   papplClientHTMLPuts(client, "<h1>Add Printer</h1>\n");
   if (status) {
