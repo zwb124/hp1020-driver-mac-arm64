@@ -128,9 +128,64 @@ raster_end_page(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t *d
 }
 
 static bool
+device_write_all(pappl_device_t *device, const uint8_t *buffer, size_t length)
+{
+  size_t offset = 0;
+  while (offset < length) {
+    ssize_t count = papplDeviceWrite(device, buffer + offset, length - offset);
+    if (count <= 0) return false;
+    offset += (size_t)count;
+  }
+  return papplDeviceFlush(device);
+}
+
+static bool
+parse_socket_uri(const char *uri, char *host, size_t host_size, uint16_t *port)
+{
+  const char *authority;
+  const char *end;
+  const char *port_text = NULL;
+  size_t host_length;
+  unsigned long parsed_port = 9100;
+
+  if (strncmp(uri, "socket://", 9) != 0) return false;
+  authority = uri + 9;
+  end = strpbrk(authority, "/?#");
+  if (!end) end = authority + strlen(authority);
+
+  if (*authority == '[') {
+    const char *close = memchr(authority, ']', (size_t)(end - authority));
+    if (!close) return false;
+    host_length = (size_t)(close - authority - 1);
+    if (close + 1 < end && close[1] == ':') port_text = close + 2;
+    authority++;
+  } else {
+    const char *colon = NULL;
+    for (const char *p = authority; p < end; p++) if (*p == ':') colon = p;
+    if (colon) {
+      host_length = (size_t)(colon - authority);
+      port_text = colon + 1;
+    } else {
+      host_length = (size_t)(end - authority);
+    }
+  }
+
+  if (!host_length || host_length >= host_size) return false;
+  memcpy(host, authority, host_length);
+  host[host_length] = '\0';
+  if (port_text) {
+    char *tail = NULL;
+    parsed_port = strtoul(port_text, &tail, 10);
+    if (tail == port_text || (tail < end && *tail != '/') || parsed_port == 0 || parsed_port > 65535) return false;
+  }
+  *port = (uint16_t)parsed_port;
+  return true;
+}
+
+static bool
 raster_end_job(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t *device)
 {
-  (void)options; (void)device;
+  (void)options;
   job_context_t *ctx = papplJobGetData(job);
   if (!ctx || !ctx->engine_job) return false;
   if (ctx->failed || papplJobIsCanceled(job)) {
@@ -156,42 +211,37 @@ raster_end_job(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t *de
 
   pappl_printer_t *printer = papplJobGetPrinter(job);
   const char *device_uri = printer ? papplPrinterGetDeviceURI(printer) : NULL;
-  uint8_t *firmware = NULL;
-  size_t firmware_length = 0;
-  int status = hp1020_wrap_acl(g_acl_path, &firmware, &firmware_length);
-  if (status != 0 || !device_uri || !*device_uri) {
-    if (firmware) hp1020_buffer_free(firmware, firmware_length);
-    hp1020_buffer_free(bytes, length);
-    free(ctx);
-    papplJobSetData(job, NULL);
-    papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "Unable to prepare firmware or resolve printer device URI (%d)", status);
-    return false;
-  }
+  int status = 0;
 
-  pappl_device_t *transport = papplDeviceOpen(device_uri, "HP 1020 firmware initialization", NULL, NULL);
-  if (!transport) status = -20;
-  if (status == 0) {
-    ssize_t written = papplDeviceWrite(transport, firmware, firmware_length);
-    if (written != (ssize_t)firmware_length || !papplDeviceFlush(transport)) status = -21;
-    papplDeviceClose(transport);
-  }
-  hp1020_buffer_free(firmware, firmware_length);
-  if (status == 0) {
-    sleep(5);
-    transport = papplDeviceOpen(device_uri, papplJobGetName(job), NULL, NULL);
-    if (!transport) status = -22;
-  }
-  if (status == 0) {
-    ssize_t written = papplDeviceWrite(transport, bytes, length);
-    if (written != (ssize_t)length || !papplDeviceFlush(transport)) status = -23;
-    papplDeviceClose(transport);
+  if (!device_uri || !*device_uri) {
+    status = -30;
+  } else if (!strncmp(device_uri, "socket://", 9)) {
+    char host[256];
+    uint16_t port = 9100;
+    if (!parse_socket_uri(device_uri, host, sizeof(host), &port)) {
+      status = -31;
+    } else {
+      status = hp1020_send_job(host, port, g_acl_path, bytes, length);
+    }
+  } else if (!strncmp(device_uri, "usb://", 6)) {
+    uint8_t *firmware = NULL;
+    size_t firmware_length = 0;
+    status = hp1020_wrap_acl(g_acl_path, &firmware, &firmware_length);
+    if (status == 0 && (!device || !device_write_all(device, firmware, firmware_length))) status = -32;
+    if (firmware) hp1020_buffer_free(firmware, firmware_length);
+    if (status == 0) {
+      sleep(5);
+      if (!device_write_all(device, bytes, length)) status = -33;
+    }
+  } else {
+    status = -34;
   }
 
   hp1020_buffer_free(bytes, length);
   free(ctx);
   papplJobSetData(job, NULL);
   if (status != 0) {
-    papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "HP 1020 device transport failed (%d) for %s", status, device_uri);
+    papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "HP 1020 transport failed (%d) for %s", status, device_uri ? device_uri : "(none)");
     return false;
   }
   papplLogJob(job, PAPPL_LOGLEVEL_INFO, "HP 1020 job sent successfully via %s", device_uri);
