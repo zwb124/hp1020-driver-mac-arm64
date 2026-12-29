@@ -26,7 +26,7 @@ concurrency:
 jobs:
   pappl-framework:
     env:
-      HP1020_VERSION: 0.3.2
+      HP1020_VERSION: 0.3.3
     name: Build PAPPL 1.4.10 on Apple Silicon
     runs-on: macos-26
     timeout-minutes: 45
@@ -94,8 +94,8 @@ jobs:
         run: |
           set -euxo pipefail
           bash packaging/build-installer-ci.sh
-          pkgutil --check-signature .build/HP1020-Printer-Application-0.3.2-arm64.pkg || true
-          shasum -a 256 .build/HP1020-Printer-Application-0.3.2-arm64.pkg
+          pkgutil --check-signature .build/HP1020-Printer-Application-0.3.3-arm64.pkg || true
+          shasum -a 256 .build/HP1020-Printer-Application-0.3.3-arm64.pkg
 
       - name: Smoke-test the relocatable packaged executable
         run: |
@@ -124,6 +124,6 @@ jobs:
             .build/pappl-1.4.10/stage/**
             .build/pappl-1.4.10/build-manifest.txt
             .build/bin/hp1020-printer-app
-            .build/HP1020-Printer-Application-0.3.2-arm64.pkg
+            .build/HP1020-Printer-Application-0.3.3-arm64.pkg
           if-no-files-found: error
           retention-days: 14
