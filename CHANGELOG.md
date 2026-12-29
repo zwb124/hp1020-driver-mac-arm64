@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 (in development)
+
+- Remove the fixed CM428 address from the application and installer.
+- Add configurable RAW TCP/AppSocket destinations using PAPPL device URIs (for example, `socket://192.168.1.100:9100`).
+- Build PAPPL with libusb support and bundle the ARM64 libusb runtime for local USB printer discovery and transport.
+- Preserve the HP LaserJet 1020 raster conversion, JBIG1/ZjStream engine, and ACL firmware initialization.
+- Enable PAPPL's local multi-queue web administration interface for adding/configuring devices.
+- Keep the existing 0.3.8 release as the known-good hardware-tested baseline.
+
+
 ## 0.3.8 — 2026-12-29
 
 - Bumped the ARM64 Printer Application installer version to 0.3.8.
