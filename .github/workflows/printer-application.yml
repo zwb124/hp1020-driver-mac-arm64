@@ -26,7 +26,7 @@ concurrency:
 jobs:
   pappl-framework:
     env:
-      HP1020_VERSION: 0.3.4
+      HP1020_VERSION: 0.3.5
     name: Build PAPPL 1.4.10 on Apple Silicon
     runs-on: macos-26
     timeout-minutes: 45
@@ -49,6 +49,7 @@ jobs:
           bash -n packaging/build-installer-ci.sh
           bash -n packaging/build-pappl-ci.sh
           bash -n packaging/bundle-runtime.sh
+          test -f packaging/build-installer-ci.sh
 
       - name: Build and test pinned PAPPL
         run: bash packaging/build-pappl-ci.sh
@@ -101,8 +102,11 @@ jobs:
         run: |
           set -euxo pipefail
           bash packaging/build-installer-ci.sh
-          pkgutil --check-signature .build/HP1020-Printer-Application-0.3.4-arm64.pkg || true
-          shasum -a 256 .build/HP1020-Printer-Application-0.3.4-arm64.pkg
+          pkgutil --check-signature .build/HP1020-Printer-Application-0.3.5-arm64.pkg || true
+          pkgutil --scripts .build/HP1020-Printer-Application-0.3.5-arm64.pkg | tee .build/package-scripts.txt
+          grep -q postinstall .build/package-scripts.txt
+          grep -q preinstall .build/package-scripts.txt
+          shasum -a 256 .build/HP1020-Printer-Application-0.3.5-arm64.pkg
 
       - name: Smoke-test the relocatable packaged executable
         run: |
@@ -126,7 +130,7 @@ jobs:
       - name: Extract and launch the final installer payload
         run: |
           set -euxo pipefail
-          PKG=".build/HP1020-Printer-Application-0.3.4-arm64.pkg"
+          PKG=".build/HP1020-Printer-Application-0.3.5-arm64.pkg"
           XAR_ROOT="$PWD/.build/pkg-xar"
           EXTRACT_ROOT="$PWD/.build/pkg-extracted"
           mkdir -p "$XAR_ROOT" "$EXTRACT_ROOT"
@@ -166,6 +170,6 @@ jobs:
             .build/pappl-1.4.10/stage/**
             .build/pappl-1.4.10/build-manifest.txt
             .build/bin/hp1020-printer-app
-            .build/HP1020-Printer-Application-0.3.4-arm64.pkg
+            .build/HP1020-Printer-Application-0.3.5-arm64.pkg
           if-no-files-found: error
           retention-days: 14
