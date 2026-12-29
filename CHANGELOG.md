@@ -8,6 +8,7 @@
 - Preserve the HP LaserJet 1020 raster conversion, JBIG1/ZjStream engine, and ACL firmware initialization.
 - Enable PAPPL's local web administration interface for choosing/configuring a USB or network device.
 - Keep the existing 0.3.8 release as the known-good hardware-tested baseline.
+- Initialize a non-null PAPPL HTML footer to prevent localized setup-page requests from crashing in PAPPL 1.4.10.
 
 
 ## 0.3.8 — 2026-12-29

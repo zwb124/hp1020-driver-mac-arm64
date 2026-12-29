@@ -384,11 +384,9 @@ setup_page(pappl_client_t *client, void *data)
 {
   pappl_system_t *system = data;
   const char *status = NULL;
-  fprintf(stderr, "[setup] callback entered\\n");
   if (!papplClientHTMLAuthorize(client))
     return false;
 
-  fprintf(stderr, "[setup] authorized method=%d\\n", (int)papplClientGetMethod(client));
   if (papplClientGetMethod(client) == HTTP_STATE_POST) {
     cups_option_t *form = NULL;
     int num_form = papplClientGetForm(client, &form);
@@ -445,7 +443,6 @@ setup_page(pappl_client_t *client, void *data)
     cupsFreeOptions(num_form, form);
   }
 
-  fprintf(stderr, "[setup] rendering header\\n");
   papplClientHTMLHeader(client, "HP LaserJet 1020 - Add Printer", 0);
   papplClientHTMLPuts(client, "<h1>Add Printer</h1>\n");
   if (status) {
@@ -459,19 +456,14 @@ setup_page(pappl_client_t *client, void *data)
     "<p>Connection: <select name=\"device_uri\" id=\"device_uri\">\n"
     "<option value=\"\">Select USB device</option>\n");
   setup_device_data_t device_data = { client };
-  fprintf(stderr, "[setup] enumerating USB\\n");
   papplDeviceList(PAPPL_DEVTYPE_USB, setup_device_cb, &device_data, NULL, NULL);
-  fprintf(stderr, "[setup] USB enumeration complete\\n");
   papplClientHTMLPuts(client,
     "<option value=\"socket\">Network Printer (RAW/AppSocket)</option>\n"
     "</select></p>\n"
     "<p>Network IP/hostname: <input name=\"hostname\" placeholder=\"192.168.1.100\"></p>\n"
     "<p><button type=\"submit\">Add Printer</button></p>\n"
     "</form>\n");
-  fprintf(stderr, "[setup] before footer\\n");
   papplClientHTMLFooter(client);
-  fprintf(stderr, "[setup] after footer\\n");
-  fprintf(stderr, "[setup] response complete\\n");
   return true;
 }
 
@@ -518,6 +510,11 @@ main(int argc, char *argv[])
     fprintf(stderr, "Unable to create PAPPL system\n");
     return 1;
   }
+
+  // PAPPL 1.4.10 localizes the footer string during HTML response completion.
+  // A NULL footer reaches the localization lookup as a NULL key and can crash
+  // requests when the client has selected a locale.
+  papplSystemSetFooterHTML(system, "HP LaserJet 1020 Printer Application");
 
   // Replace PAPPL's direct socket transport with a lightweight device handle.
   // The Rust backend owns the two-session HP 1020 RAW TCP firmware/job protocol.
