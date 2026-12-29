@@ -356,6 +356,113 @@ driver_callback(pappl_system_t *system, const char *driver_name, const char *dev
   return true;
 }
 
+
+typedef struct {
+  pappl_client_t *client;
+} setup_device_data_t;
+
+static bool
+setup_device_cb(const char *device_info, const char *device_uri,
+                const char *device_id, void *data)
+{
+  setup_device_data_t *setup = data;
+  pappl_client_t *client = setup->client;
+  papplClientHTMLPuts(client, "<option value=\"");
+  papplClientHTMLEscape(client, device_uri, strlen(device_uri));
+  papplClientHTMLPuts(client, "|");
+  papplClientHTMLEscape(client, device_id ? device_id : "", strlen(device_id ? device_id : ""));
+  papplClientHTMLPuts(client, "\">");
+  papplClientHTMLEscape(client, device_info, strlen(device_info));
+  papplClientHTMLPuts(client, "</option>\n");
+  return false;
+}
+
+static void
+setup_page(pappl_client_t *client, pappl_system_t *system)
+{
+  const char *status = NULL;
+  if (!papplClientHTMLAuthorize(client))
+    return;
+
+  if (papplClientGetMethod(client) == HTTP_STATE_POST) {
+    cups_option_t *form = NULL;
+    int num_form = papplClientGetForm(client, &form);
+    char printer_name[128] = "";
+    char device_uri[1024] = "";
+    char device_id[1024] = "";
+    const char *value;
+
+    if (num_form <= 0 || !papplClientIsValidForm(client, num_form, form)) {
+      status = "Invalid form submission.";
+    } else {
+      value = cupsGetOption("printer_name", num_form, form);
+      if (value) snprintf(printer_name, sizeof(printer_name), "%s", value);
+      value = cupsGetOption("device_uri", num_form, form);
+      if (value) snprintf(device_uri, sizeof(device_uri), "%s", value);
+
+      if (!printer_name[0]) {
+        status = "Please enter a printer name.";
+      } else if (!strcmp(device_uri, "socket")) {
+        char hostname[256] = "";
+        http_addrlist_t *addresses;
+        value = cupsGetOption("hostname", num_form, form);
+        if (value) snprintf(hostname, sizeof(hostname), "%s", value);
+        if (!hostname[0] || (addresses = httpAddrGetList(hostname, AF_UNSPEC, "9100")) == NULL) {
+          status = "Unable to resolve the network printer hostname or IP address.";
+        } else {
+          httpAddrFreeList(addresses);
+          httpAssembleURI(HTTP_URI_CODING_ALL, device_uri, sizeof(device_uri),
+                          "socket", NULL, hostname, 9100, "/");
+        }
+      } else {
+        char *separator = strchr(device_uri, '|');
+        if (!separator) {
+          status = "Please select a USB printer.";
+        } else {
+          *separator++ = '\0';
+          snprintf(device_id, sizeof(device_id), "%s", separator);
+        }
+      }
+
+      if (!status && device_uri[0]) {
+        pappl_printer_t *printer = papplPrinterCreate(system, 0, printer_name,
+                                                       "hp1020",
+                                                       device_id[0] ? device_id : NULL,
+                                                       device_uri);
+        if (printer) {
+          cupsFreeOptions(num_form, form);
+          papplClientRespondRedirect(client, HTTP_STATUS_FOUND, "/ipp/print");
+          return;
+        }
+        status = strerror(errno);
+      }
+    }
+    cupsFreeOptions(num_form, form);
+  }
+
+  papplClientHTMLHeader(client, "HP LaserJet 1020 - Add Printer", 0);
+  papplClientHTMLPuts(client, "<h1>Add Printer</h1>\n");
+  if (status) {
+    papplClientHTMLPuts(client, "<p class=\"banner\">");
+    papplClientHTMLEscape(client, status, strlen(status));
+    papplClientHTMLPuts(client, "</p>\n");
+  }
+  papplClientHTMLStartForm(client, "/addprinter", false);
+  papplClientHTMLPuts(client,
+    "<p>Printer name: <input name=\"printer_name\" required value=\"HP1020\"></p>\n"
+    "<p>Connection: <select name=\"device_uri\" id=\"device_uri\">\n"
+    "<option value=\"\">Select USB device</option>\n");
+  setup_device_data_t data = { client };
+  papplDeviceList(PAPPL_DEVTYPE_USB, setup_device_cb, &data, NULL, NULL);
+  papplClientHTMLPuts(client,
+    "<option value=\"socket\">Network Printer (RAW/AppSocket)</option>\n"
+    "</select></p>\n"
+    "<p>Network IP/hostname: <input name=\"hostname\" placeholder=\"192.168.1.100\"></p>\n"
+    "<p><button type=\"submit\">Add Printer</button></p>\n"
+    "</form>\n");
+  papplClientHTMLFooter(client);
+}
+
 static void
 usage(const char *name)
 {
@@ -422,6 +529,11 @@ main(int argc, char *argv[])
     NULL
   };
   papplSystemSetPrinterDrivers(system, 1, &driver, NULL, NULL, driver_callback, NULL);
+
+  // Keep PAPPL in single-queue mode so the established /ipp/print resource
+  // remains stable. Provide a small setup page without enabling MULTI_QUEUE.
+  papplSystemAddResourceCallback(system, "/", "text/html", setup_page, system);
+  papplSystemAddResourceCallback(system, "/addprinter", "text/html", setup_page, system);
 
   // No printer target is baked into the package. The local PAPPL web interface
   // lets the user add a discovered USB device or enter a network printer address.
