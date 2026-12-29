@@ -31,6 +31,50 @@ typedef struct {
 
 static char g_acl_path[1024];
 
+static bool
+network_device_open(pappl_device_t *device, const char *uri, const char *name)
+{
+  (void)name;
+  papplDeviceSetData(device, strdup(uri));
+  return papplDeviceGetData(device) != NULL;
+}
+
+static void
+network_device_close(pappl_device_t *device)
+{
+  free(papplDeviceGetData(device));
+  papplDeviceSetData(device, NULL);
+}
+
+static ssize_t
+network_device_read(pappl_device_t *device, void *buffer, size_t bytes)
+{
+  (void)device; (void)buffer; (void)bytes;
+  return 0;
+}
+
+static ssize_t
+network_device_write(pappl_device_t *device, const void *buffer, size_t bytes)
+{
+  (void)device; (void)buffer;
+  return (ssize_t)bytes;
+}
+
+static pappl_preason_t
+network_device_status(pappl_device_t *device)
+{
+  (void)device;
+  return 0;
+}
+
+static char *
+network_device_id(pappl_device_t *device, char *buffer, size_t bufsize)
+{
+  (void)device;
+  snprintf(buffer, bufsize, "MFG:HP;MDL:LaserJet 1020;CMD:PJL,ACL;CLS:PRINTER;");
+  return buffer;
+}
+
 static unsigned
 paper_code(const char *name)
 {
@@ -355,6 +399,14 @@ main(int argc, char *argv[])
     fprintf(stderr, "Unable to create PAPPL system\n");
     return 1;
   }
+
+  // Replace PAPPL's direct socket transport with a lightweight device handle.
+  // The Rust backend owns the two-session HP 1020 RAW TCP firmware/job protocol.
+  papplDeviceRemoveScheme("socket");
+  papplDeviceAddScheme("socket", PAPPL_DEVTYPE_CUSTOM_NETWORK, NULL,
+                       network_device_open, network_device_close,
+                       network_device_read, network_device_write,
+                       network_device_status, network_device_id);
 
   // PAPPL does not start accepting IPP connections until listeners are added.
   if (!papplSystemAddListeners(system, "127.0.0.1")) {
