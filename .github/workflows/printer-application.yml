@@ -1,0 +1,179 @@
+name: Printer Application ARM64 build
+# Build and package the current branch head on native Apple Silicon.
+
+on:
+  push:
+    branches: [printer-application]
+    paths:
+      - ".github/workflows/printer-application.yml"
+      - "packaging/**"
+      - "docs/PRINTER-APPLICATION-PLAN.md"
+      - "docs/PRINTER-APPLICATION-IMPLEMENTATION.md"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "src/**"
+  pull_request:
+    branches: [printer-application]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: printer-application-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pappl-framework:
+    env:
+      HP1020_VERSION: 0.3.8
+    name: Build PAPPL 1.4.10 on Apple Silicon
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Verify native runner
+        run: |
+          set -euxo pipefail
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = arm64
+          sw_vers
+          clang --version
+          /usr/bin/cups-config --version
+
+      - name: Validate packaging shell scripts
+        run: |
+          set -euxo pipefail
+          bash -n packaging/build-installer-ci.sh
+          bash -n packaging/build-pappl-ci.sh
+          bash -n packaging/bundle-runtime.sh
+          test -f packaging/build-installer-ci.sh
+
+      - name: Build and test pinned PAPPL
+        run: bash packaging/build-pappl-ci.sh
+
+      - name: Build Rust engine and PAPPL application
+        run: |
+          set -euxo pipefail
+          rustup target add aarch64-apple-darwin
+          cargo test --target aarch64-apple-darwin
+          cargo build --release --target aarch64-apple-darwin --lib
+          export PKG_CONFIG_PATH="$PWD/.build/pappl-1.4.10/stage/lib/pkgconfig:$PWD/.build/pappl-1.4.10/stage/lib64/pkgconfig:${PKG_CONFIG_PATH:-}"
+          PAPPL_PC="$(pkg-config --list-all | awk '$1 ~ /^pappl/ { print $1; exit }')"
+          test -n "$PAPPL_PC"
+          mkdir -p .build/bin
+          clang -arch arm64 -O2 -Iinclude src/printer_app.c target/aarch64-apple-darwin/release/libhp1020_driver.a $(pkg-config --cflags --libs "$PAPPL_PC") -framework CoreFoundation -framework Security -o .build/bin/hp1020-printer-app
+          file .build/bin/hp1020-printer-app
+          lipo -archs .build/bin/hp1020-printer-app | grep -q arm64
+
+      - name: Smoke-test the local IPP Everywhere service
+        run: |
+          set -euxo pipefail
+          mkdir -p .build/ipp-smoke .build/ipp-smoke-state
+          printf '20050309' > .build/ipp-smoke/hp1020.acl
+          .build/bin/hp1020-printer-app --host 127.0.0.1 --port 9 --acl "$PWD/.build/ipp-smoke/hp1020.acl" --state "$PWD/.build/ipp-smoke-state" --ipp-port 8631 > .build/ipp-smoke/app.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true; wait "$APP_PID" 2>/dev/null || true' EXIT
+          READY=0
+          for i in $(seq 1 30); do
+            if nc -z 127.0.0.1 8631; then READY=1; break; fi
+            if ! kill -0 "$APP_PID" 2>/dev/null; then cat .build/ipp-smoke/app.log; exit 1; fi
+            sleep 1
+          done
+          test "$READY" = 1
+          cat > .build/ipp-smoke/get-printer-attributes.test <<'IPP'
+          {
+            NAME "HP1020 Get-Printer-Attributes smoke test"
+            OPERATION Get-Printer-Attributes
+            GROUP operation-attributes-tag
+            ATTR charset attributes-charset utf-8
+            ATTR language attributes-natural-language en
+            ATTR uri printer-uri $uri
+            ATTR keyword requested-attributes all
+            STATUS successful-ok
+          }
+          IPP
+          ipptool -tv ipp://127.0.0.1:8631/ipp/print .build/ipp-smoke/get-printer-attributes.test | tee .build/ipp-smoke/ipp-response.txt
+          grep -q "HP LaserJet 1020 Plus" .build/ipp-smoke/ipp-response.txt
+
+      - name: Build macOS ARM64 installer package
+        run: |
+          set -euxo pipefail
+          bash packaging/build-installer-ci.sh
+          PKG=".build/HP1020-Printer-Application-0.3.8-arm64.pkg"
+          pkgutil --check-signature "$PKG" || true
+          EXPANDED="$PWD/.build/package-expanded"
+          rm -rf "$EXPANDED"
+          pkgutil --expand-full "$PKG" "$EXPANDED"
+          test -x "$EXPANDED/Scripts/preinstall"
+          test -x "$EXPANDED/Scripts/postinstall"
+          ls -l "$EXPANDED/Scripts"
+          shasum -a 256 "$PKG"
+
+      - name: Smoke-test the relocatable packaged executable
+        run: |
+          set -euxo pipefail
+          APP="$PWD/.build/pkgroot/Library/Printers/HP1020Printer/bin/hp1020-printer-app"
+          mkdir -p .build/relocated-smoke .build/relocated-smoke-state
+          printf '20050309' > .build/relocated-smoke/hp1020.acl
+          "$APP" --host 127.0.0.1 --port 9 --acl "$PWD/.build/relocated-smoke/hp1020.acl" --state "$PWD/.build/relocated-smoke-state" --ipp-port 8632 > .build/relocated-smoke/app.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true; wait "$APP_PID" 2>/dev/null || true' EXIT
+          READY=0
+          for i in $(seq 1 30); do
+            if nc -z 127.0.0.1 8632; then READY=1; break; fi
+            if ! kill -0 "$APP_PID" 2>/dev/null; then cat .build/relocated-smoke/app.log; exit 1; fi
+            sleep 1
+          done
+          test "$READY" = 1
+          ipptool -tv ipp://127.0.0.1:8632/ipp/print .build/ipp-smoke/get-printer-attributes.test | tee .build/relocated-smoke/ipp-response.txt
+          grep -q "HP LaserJet 1020 Plus" .build/relocated-smoke/ipp-response.txt
+
+      - name: Extract and launch the final installer payload
+        run: |
+          set -euxo pipefail
+          PKG=".build/HP1020-Printer-Application-0.3.8-arm64.pkg"
+          XAR_ROOT="$PWD/.build/pkg-xar"
+          EXTRACT_ROOT="$PWD/.build/pkg-extracted"
+          mkdir -p "$XAR_ROOT" "$EXTRACT_ROOT"
+          xar -xf "$PKG" -C "$XAR_ROOT"
+          file "$XAR_ROOT/Payload"
+          gzip -dc "$XAR_ROOT/Payload" | (cd "$EXTRACT_ROOT" && cpio -idm)
+          APP="$EXTRACT_ROOT/Library/Printers/HP1020Printer/bin/hp1020-printer-app"
+          LIB="$EXTRACT_ROOT/Library/Printers/HP1020Printer/lib"
+          ACL="$EXTRACT_ROOT/Library/Printers/HP1020Printer/firmware/hp1020.acl"
+          test -x "$APP"
+          test -s "$ACL"
+          test -s "$LIB/libpappl.1.dylib"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          find "$LIB" -maxdepth 1 -name '*.dylib' -type f -exec codesign --verify --strict --verbose=2 {} \;
+          ! otool -L "$APP" | grep -E '/opt/homebrew|/usr/local/opt|/Users/runner'
+          ! otool -l "$APP" | grep -E '/opt/homebrew|/usr/local/opt|/Users/runner'
+          ! find "$LIB" -maxdepth 1 -name '*.dylib' -type f -exec otool -L {} \; | grep -E '/opt/homebrew|/usr/local/opt|/Users/runner'
+          mkdir -p .build/pkg-extracted-smoke-state
+          "$APP" --host 127.0.0.1 --port 9 --acl "$ACL" --state "$PWD/.build/pkg-extracted-smoke-state" --ipp-port 8633 > .build/pkg-extracted-smoke.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true; wait "$APP_PID" 2>/dev/null || true' EXIT
+          READY=0
+          for i in $(seq 1 30); do
+            if nc -z 127.0.0.1 8633; then READY=1; break; fi
+            if ! kill -0 "$APP_PID" 2>/dev/null; then cat .build/pkg-extracted-smoke.log; exit 1; fi
+            sleep 1
+          done
+          test "$READY" = 1
+          ipptool -tv ipp://127.0.0.1:8633/ipp/print .build/ipp-smoke/get-printer-attributes.test | tee .build/pkg-extracted-smoke-ipp.txt
+          grep -q "HP LaserJet 1020 Plus" .build/pkg-extracted-smoke-ipp.txt
+
+      - name: Upload framework build for subsequent app packaging
+        uses: actions/upload-artifact@v4
+        with:
+          name: pappl-1.4.10-macos-arm64
+          path: |
+            .build/pappl-1.4.10/stage/**
+            .build/pappl-1.4.10/build-manifest.txt
+            .build/bin/hp1020-printer-app
+            .build/HP1020-Printer-Application-0.3.8-arm64.pkg
+          if-no-files-found: error
+          retention-days: 14
