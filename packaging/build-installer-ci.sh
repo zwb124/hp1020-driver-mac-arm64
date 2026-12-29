@@ -13,7 +13,7 @@ SCRIPTS="$ROOT/packaging/pkg-scripts"
 : "${HP1020_HOST:=10.164.16.91}"
 : "${HP1020_RAW_PORT:=9100}"
 : "${HP1020_IPP_PORT:=8631}"
-: "${HP1020_VERSION:=0.3.2}"
+: "${HP1020_VERSION:=0.3.3}"
 
 if [[ ! -x "$ROOT/.build/bin/hp1020-printer-app" ]]; then
   echo "Missing compiled Printer Application binary." >&2
@@ -133,18 +133,50 @@ launchctl bootout system "$PLIST" >/dev/null 2>&1 || true
 launchctl bootstrap system "$PLIST"
 launchctl kickstart -k "system/$LABEL"
 
+# Wait for PAPPL to bind its IPP socket before asking CUPS to create
+# the driverless queue. launchctl kickstart is asynchronous.
+IPP_PORT=8631
+LPADMIN_LOG="/var/log/hp1020-printer-app-install.log"
+: > "$LPADMIN_LOG"
+READY=0
+i=0
+while [ "$i" -lt 60 ]; do
+  if /usr/bin/nc -z -w 1 127.0.0.1 "$IPP_PORT" >/dev/null 2>&1; then
+    READY=1
+    break
+  fi
+  # Stop waiting early if launchd reports that the service has exited.
+  if ! launchctl print "system/$LABEL" >/dev/null 2>&1; then
+    break
+  fi
+  i=$((i + 1))
+  sleep 1
+done
+
+if [ "$READY" -ne 1 ]; then
+  echo "ERROR: HP1020 Printer Application did not open 127.0.0.1:$IPP_PORT." >&2
+  launchctl print "system/$LABEL" >&2 || true
+  /usr/bin/tail -80 /var/log/hp1020-printer-app.log >&2 || true
+  exit 1
+fi
+
 # Add a separate driverless queue; never remove or modify the legacy queue.
 i=0
-while [ "$i" -lt 20 ]; do
-  if /usr/sbin/lpadmin -p "$QUEUE" -E -v "ipp://127.0.0.1:8631/ipp/print" -m everywhere -D "HP LaserJet 1020 Plus (Printer Application)"; then
-    break
+while [ "$i" -lt 10 ]; do
+  if /usr/sbin/lpadmin -p "$QUEUE" -E -v "ipp://127.0.0.1:$IPP_PORT/ipp/print" -m everywhere -D "HP LaserJet 1020 Plus (Printer Application)" >>"$LPADMIN_LOG" 2>&1; then
+    /usr/sbin/cupsenable "$QUEUE"
+    /usr/sbin/accept "$QUEUE"
+    exit 0
   fi
   i=$((i + 1))
   sleep 2
 done
-/usr/sbin/cupsenable "$QUEUE" >/dev/null 2>&1 || true
-/usr/sbin/accept "$QUEUE" >/dev/null 2>&1 || true
-exit 0
+
+echo "ERROR: IPP service is reachable, but CUPS could not create queue $QUEUE." >&2
+cat "$LPADMIN_LOG" >&2
+launchctl print "system/$LABEL" >&2 || true
+/usr/bin/tail -80 /var/log/hp1020-printer-app.log >&2 || true
+exit 1
 POST
 chmod 0755 "$SCRIPTS/postinstall"
 
