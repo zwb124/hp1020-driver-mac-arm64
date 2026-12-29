@@ -13,7 +13,7 @@ SCRIPTS="$ROOT/packaging/pkg-scripts"
 : "${HP1020_HOST:=10.164.16.91}"
 : "${HP1020_RAW_PORT:=9100}"
 : "${HP1020_IPP_PORT:=8631}"
-: "${HP1020_VERSION:=0.3.3}"
+: "${HP1020_VERSION:=0.3.4}"
 
 if [[ ! -x "$ROOT/.build/bin/hp1020-printer-app" ]]; then
   echo "Missing compiled Printer Application binary." >&2
@@ -23,55 +23,27 @@ rm -rf "$PKGROOT"
 mkdir -p "$BIN" "$LIB" "$APPROOT/firmware" "$APPROOT" "$PKGROOT/Library/LaunchDaemons"
 install -m 0755 "$ROOT/.build/bin/hp1020-printer-app" "$BIN/hp1020-printer-app"
 
-PAPPL_LIB="$(find "$ROOT/.build/pappl-1.4.10/stage/lib" -maxdepth 1 -name 'libpappl*.dylib' -print -quit)"
-if [[ -z "$PAPPL_LIB" ]]; then echo "Missing staged PAPPL shared library." >&2; exit 2; fi
-
-# Match the exact ABI install-name expected by the already-linked executable.
-# The build output filename can differ (libpappl.dylib vs libpappl.1.dylib).
-PAPPL_RUNTIME_DEP="$(otool -L "$BIN/hp1020-printer-app" | awk '/libpappl/ { print $1; exit }')"
-PAPPL_RUNTIME_NAME="${PAPPL_RUNTIME_DEP##*/}"
-if [[ -z "$PAPPL_RUNTIME_NAME" ]]; then
-  echo "Could not determine the PAPPL runtime dependency from hp1020-printer-app." >&2
-  otool -L "$BIN/hp1020-printer-app" >&2
-  exit 2
-fi
-cp -L "$PAPPL_LIB" "$LIB/$PAPPL_RUNTIME_NAME"
-install_name_tool -id "@rpath/$PAPPL_RUNTIME_NAME" "$LIB/$PAPPL_RUNTIME_NAME"
-install_name_tool -add_rpath "@loader_path" "$LIB/$PAPPL_RUNTIME_NAME" 2>/dev/null || true
+# Bundle the exact ACL firmware as a package payload; never source it from the target Mac.
+FW_REPO="$ROOT/.build/hp1020-firmware-source"
+FW_COMMIT="f9d2f7e2a22b7bfb80d4cb51e42de61c88f7dfdc"
+FW_BLOB="3eeab9a547ba0f2b780bf1dbf35d8a04f1a903df"
+rm -rf "$FW_REPO"
+git clone --quiet https://github.com/anxkhn/hp1020-driver-mac.git "$FW_REPO"
+git -C "$FW_REPO" checkout --quiet --detach "$FW_COMMIT"
+ACTUAL_FW_BLOB="$(git -C "$FW_REPO" rev-parse HEAD:hp1020.acl)"
+[[ "$ACTUAL_FW_BLOB" == "$FW_BLOB" ]] || { echo "HP 1020 ACL firmware source integrity check failed: $ACTUAL_FW_BLOB" >&2; exit 2; }
+install -m 0644 "$FW_REPO/hp1020.acl" "$APPROOT/firmware/hp1020.acl"
+[[ -s "$APPROOT/firmware/hp1020.acl" ]] || { echo "Bundled HP 1020 ACL firmware is missing." >&2; exit 2; }
+cat > "$APPROOT/FIRMWARE-NOTICE.txt" <<'NOTICE'
+HP LaserJet 1020 ACL initialization firmware.
+Bundled from anxkhn/hp1020-driver-mac, pinned source commit
+f9d2f7e2a22b7bfb80d4cb51e42de61c88f7dfdc (hp1020.acl).
+All rights remain with the respective original rights holders.
+NOTICE
+chmod 0644 "$APPROOT/FIRMWARE-NOTICE.txt"
 
 OPENSSL_PREFIX="$(brew --prefix openssl@3)"
-for dylib in "$OPENSSL_PREFIX"/lib/libssl*.dylib "$OPENSSL_PREFIX"/lib/libcrypto*.dylib; do
-  [[ -f "$dylib" ]] || continue
-  cp -L "$dylib" "$LIB/"
-done
-
-# Rewrite non-system dependencies so the app is relocatable inside the package.
-for dylib in "$LIB"/*.dylib; do
-  while IFS= read -r dep; do
-    case "$dep" in
-      "$OPENSSL_PREFIX"/lib/*)
-        base="$(basename "$dep")"
-        install_name_tool -change "$dep" "@loader_path/$base" "$dylib" || true
-        ;;
-    esac
-  done < <(otool -L "$dylib" | tail -n +2 | sed 's/^[[:space:]]*//' | awk '{print $1}')
-done
-while IFS= read -r dep; do
-  case "$dep" in
-    "$ROOT"/.build/pappl-1.4.10/stage/lib/*)
-      install_name_tool -change "$dep" "@rpath/$(basename "$dep")" "$BIN/hp1020-printer-app" || true
-      ;;
-  esac
-done < <(otool -L "$BIN/hp1020-printer-app" | tail -n +2 | sed 's/^[[:space:]]*//' | awk '{print $1}')
-install_name_tool -add_rpath "@executable_path/../lib" "$BIN/hp1020-printer-app"
-
-APP_PAPPL_DEP="$(otool -L "$BIN/hp1020-printer-app" | awk '/libpappl/ { print $1; exit }')"
-if [[ "$APP_PAPPL_DEP" != "@rpath/$PAPPL_RUNTIME_NAME" || ! -f "$LIB/$PAPPL_RUNTIME_NAME" ]]; then
-  echo "PAPPL runtime dependency is not correctly staged: $APP_PAPPL_DEP" >&2
-  ls -la "$LIB" >&2
-  otool -L "$BIN/hp1020-printer-app" >&2
-  exit 2
-fi
+bash "$ROOT/packaging/bundle-runtime.sh" "$ROOT" "$BIN" "$LIB" "$PAPPL_STAGE" "$OPENSSL_PREFIX"
 
 cat > "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -100,67 +72,51 @@ chmod 0644 "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist"
 mkdir -p "$SCRIPTS"
 cat > "$SCRIPTS/postinstall" <<'POST'
 #!/bin/bash
-set -e
-ACL_DST="/Library/Printers/HP1020Printer/firmware/hp1020.acl"
+set -euo pipefail
+APPROOT="/Library/Printers/HP1020Printer"
+ACL_DST="$APPROOT/firmware/hp1020.acl"
 LABEL="com.zwb124.hp1020-printer-app"
 PLIST="/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist"
 QUEUE="HP1020_Printer_Application"
+IPP_PORT=8631
+LPADMIN_LOG="/var/log/hp1020-printer-app-install.log"
 
-# Prefer the Apple bundle when present; otherwise reuse the ACL already
-# installed by the working legacy HP1020 driver. Never remove or modify it.
-ACL_SRC=""
-for candidate in \
-  "/Library/Printers/hp/laserjet/hplaserjetzjs.bundle/Contents/Resources/hp1020.acl" \
-  "/Library/Printers/hp1020/firmware/hp1020.acl"; do
-  if [ -r "$candidate" ]; then
-    ACL_SRC="$candidate"
-    break
-  fi
-done
-
-if [ -z "$ACL_SRC" ]; then
-  echo "Apple HP 1020 ACL firmware was not found." >&2
-  echo "Checked the Apple driver bundle and /Library/Printers/hp1020/firmware/hp1020.acl." >&2
+# Third-party dylibs and ACL firmware are payload files, not host prerequisites.
+if [ ! -s "$ACL_DST" ]; then
+  echo "ERROR: bundled HP 1020 ACL firmware is missing: $ACL_DST" >&2
   exit 1
 fi
-echo "Using HP 1020 ACL firmware from: $ACL_SRC"
-install -d -o root -g wheel -m 0755 "$(dirname "$ACL_DST")"
-install -o root -g wheel -m 0644 "$ACL_SRC" "$ACL_DST"
-chown -R root:wheel /Library/Printers/HP1020Printer
-chmod 0755 /Library/Printers/HP1020Printer/bin/hp1020-printer-app
+if [ ! -s "$APPROOT/lib/libpappl.1.dylib" ]; then
+  echo "ERROR: bundled PAPPL runtime library is missing." >&2
+  ls -la "$APPROOT/lib" >&2 || true
+  exit 1
+fi
+
+chown -R root:wheel "$APPROOT"
+chmod 0755 "$APPROOT/bin/hp1020-printer-app"
+chmod 0644 "$ACL_DST"
+/usr/bin/codesign --verify --deep --strict --verbose=2 "$APPROOT/bin/hp1020-printer-app"
 
 launchctl bootout system "$PLIST" >/dev/null 2>&1 || true
 launchctl bootstrap system "$PLIST"
 launchctl kickstart -k "system/$LABEL"
 
-# Wait for PAPPL to bind its IPP socket before asking CUPS to create
-# the driverless queue. launchctl kickstart is asynchronous.
-IPP_PORT=8631
-LPADMIN_LOG="/var/log/hp1020-printer-app-install.log"
 : > "$LPADMIN_LOG"
 READY=0
 i=0
 while [ "$i" -lt 60 ]; do
-  if /usr/bin/nc -z -w 1 127.0.0.1 "$IPP_PORT" >/dev/null 2>&1; then
-    READY=1
-    break
-  fi
-  # Stop waiting early if launchd reports that the service has exited.
-  if ! launchctl print "system/$LABEL" >/dev/null 2>&1; then
-    break
-  fi
+  if /usr/bin/nc -z -w 1 127.0.0.1 "$IPP_PORT" >/dev/null 2>&1; then READY=1; break; fi
+  if ! launchctl print "system/$LABEL" >/dev/null 2>&1; then break; fi
   i=$((i + 1))
   sleep 1
 done
-
 if [ "$READY" -ne 1 ]; then
   echo "ERROR: HP1020 Printer Application did not open 127.0.0.1:$IPP_PORT." >&2
   launchctl print "system/$LABEL" >&2 || true
-  /usr/bin/tail -80 /var/log/hp1020-printer-app.log >&2 || true
+  /usr/bin/tail -100 /var/log/hp1020-printer-app.log >&2 || true
   exit 1
 fi
 
-# Add a separate driverless queue; never remove or modify the legacy queue.
 i=0
 while [ "$i" -lt 10 ]; do
   if /usr/sbin/lpadmin -p "$QUEUE" -E -v "ipp://127.0.0.1:$IPP_PORT/ipp/print" -m everywhere -D "HP LaserJet 1020 Plus (Printer Application)" >>"$LPADMIN_LOG" 2>&1; then
@@ -175,10 +131,10 @@ done
 echo "ERROR: IPP service is reachable, but CUPS could not create queue $QUEUE." >&2
 cat "$LPADMIN_LOG" >&2
 launchctl print "system/$LABEL" >&2 || true
-/usr/bin/tail -80 /var/log/hp1020-printer-app.log >&2 || true
+/usr/bin/tail -100 /var/log/hp1020-printer-app.log >&2 || true
 exit 1
 POST
-chmod 0755 "$SCRIPTS/postinstall"
+
 
 cat > "$SCRIPTS/preinstall" <<'PRE'
 #!/bin/bash
@@ -194,6 +150,12 @@ pkgbuild --root "$PKGROOT" --scripts "$SCRIPTS" \
   --version "$HP1020_VERSION" \
   --install-location / \
   "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
+
+PAYLOAD_LIST="$(pkgutil --payload-files "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg")"
+printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/firmware/hp1020.acl'
+printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/lib/libpappl.1.dylib'
+printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist'
+echo "$PAYLOAD_LIST" | grep 'HP1020Printer' | sort
 
 file "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
 shasum -a 256 "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
