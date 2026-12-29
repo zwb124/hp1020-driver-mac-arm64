@@ -1,6 +1,6 @@
 # HP LaserJet 1020 / 1020 Plus — macOS ARM64 Printer Application
 
-Native Apple Silicon printing for HP LaserJet 1020 / 1020 Plus printers connected through a network print server exposing a RAW TCP socket (tested with UGREEN CM428 on port 9100).
+Native Apple Silicon printing for HP LaserJet 1020 / 1020 Plus printers over configurable RAW TCP/AppSocket network connections or direct local USB.
 
 ## Project status
 
@@ -14,7 +14,7 @@ The legacy CUPS PPD/filter/backend package is retained as a separate fallback. T
 - Architecture: Apple Silicon / arm64
 - PAPPL: 1.4.10
 - Local IPP endpoint: `ipp://127.0.0.1:8631/ipp/print`
-- Automatically created CUPS queue: `HP1020_Printer_Application`
+- CUPS queue: existing queue is preserved on upgrade; fresh installs create it after the first printer is added using the bundled helper
 - Network printer transport: PAPPL AppSocket (`socket://host:port`), default port 9100
 - Local USB transport: PAPPL USB (`usb://...`), with device discovery when libusb is available
 - No printer IP address or placeholder printer is baked into the 0.4.0 package; the user adds a device in the local PAPPL web interface
@@ -52,7 +52,7 @@ PAPPL handles IPP, printer capabilities, device discovery, USB/AppSocket transpo
 
 See the Chinese step-by-step guide: [docs/INSTALL-zh-CN.md](docs/INSTALL-zh-CN.md).
 
-The installer installs the app, bundled runtime libraries (including libusb) and ACL firmware, registers the launchd service, starts it, waits for the local IPP endpoint, and creates the CUPS queue. Open `http://127.0.0.1:8631/` and choose Add Printer. Select a discovered USB device or enter the network printer IP/hostname (RAW/AppSocket port 9100). On a fresh install, run `sudo /Library/Printers/HP1020Printer/bin/configure-cups-queue` after adding the first printer to create the macOS IPP Everywhere queue. Configuration is stored by PAPPL in the application state directory.
+The installer installs the app, bundled runtime libraries (including libusb) and ACL firmware, registers the launchd service, and starts the local management/IPP service. Open `http://127.0.0.1:8631/` and choose Add Printer. Select a discovered USB device or enter the network printer IP/hostname (RAW/AppSocket port 9100). On a fresh install, run `sudo /Library/Printers/HP1020Printer/bin/configure-cups-queue` after adding the first printer to create the macOS IPP Everywhere queue. Configuration is stored by PAPPL in the application state directory.
 
 ## Diagnostics
 
