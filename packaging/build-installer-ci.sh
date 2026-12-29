@@ -53,8 +53,6 @@ cat > "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist" <<EOF
   <key>ProgramArguments</key>
   <array>
     <string>/Library/Printers/HP1020Printer/bin/hp1020-printer-app</string>
-    <string>--host</string><string>$HP1020_HOST</string>
-    <string>--port</string><string>$HP1020_RAW_PORT</string>
     <string>--acl</string><string>/Library/Printers/HP1020Printer/firmware/hp1020.acl</string>
     <string>--state</string><string>/Library/Application Support/HP1020Printer</string>
     <string>--ipp-port</string><string>$HP1020_IPP_PORT</string>
