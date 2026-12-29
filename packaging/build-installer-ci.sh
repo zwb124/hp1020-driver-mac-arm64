@@ -20,6 +20,21 @@ if [[ ! -x "$ROOT/.build/bin/hp1020-printer-app" ]]; then
 fi
 rm -rf "$PKGROOT"
 mkdir -p "$BIN" "$LIB" "$APPROOT/firmware" "$APPROOT" "$PKGROOT/Library/LaunchDaemons"
+cat > "$BIN/configure-cups-queue" <<'QUEUE'
+#!/bin/bash
+set -euo pipefail
+QUEUE_NAME="${1:-HP1020_Printer_Application}"
+IPP_PORT="${HP1020_IPP_PORT:-8631}"
+PRINTER_URI="${2:-ipp://127.0.0.1:${IPP_PORT}/ipp/print}"
+if ! /usr/bin/nc -z -w 2 127.0.0.1 "$IPP_PORT"; then
+  echo "HP1020 Printer Application is not listening on 127.0.0.1:$IPP_PORT" >&2
+  exit 1
+fi
+/usr/sbin/lpadmin -p "$QUEUE_NAME" -E -v "$PRINTER_URI" -m everywhere -D "HP LaserJet 1020 (PAPPL)"
+/usr/bin/lpstat -p "$QUEUE_NAME"
+/usr/bin/lpstat -v "$QUEUE_NAME"
+QUEUE
+chmod 0755 "$BIN/configure-cups-queue"
 install -m 0755 "$ROOT/.build/bin/hp1020-printer-app" "$BIN/hp1020-printer-app"
 
 # Bundle the exact ACL firmware as a package payload; never source it from the target Mac.
@@ -118,24 +133,14 @@ if [ "$READY" -ne 1 ]; then
   exit 1
 fi
 
-i=0
-while [ "$i" -lt 10 ]; do
-  if /usr/sbin/lpadmin -p "$QUEUE" -E -v "ipp://127.0.0.1:$IPP_PORT/ipp/print" -m everywhere -D "HP LaserJet 1020 Plus (Printer Application)" >>"$LPADMIN_LOG" 2>&1; then
-    # lpadmin -E enables the destination and marks it ready to accept jobs.
-    # The historical /usr/sbin/accept utility is not present on current macOS.
-    /usr/bin/lpstat -p "$QUEUE" >/dev/null
-    /usr/bin/lpstat -a "$QUEUE" >/dev/null
-    exit 0
-  fi
-  i=$((i + 1))
-  sleep 2
-done
-
-echo "ERROR: IPP service is reachable, but CUPS could not create queue $QUEUE." >&2
-cat "$LPADMIN_LOG" >&2
-launchctl print "system/$LABEL" >&2 || true
-/usr/bin/tail -100 /var/log/hp1020-printer-app.log >&2 || true
-exit 1
+# Preserve the existing 0.3.8 CUPS queue on upgrade. A fresh install has no
+# printer until the user adds a USB device or network address in PAPPL.
+if /usr/bin/lpstat -p "$QUEUE" >/dev/null 2>&1; then
+  echo "Keeping existing CUPS queue $QUEUE; PAPPL device selection is managed separately." >>"$LPADMIN_LOG"
+else
+  echo "No CUPS queue created yet. Add a printer at http://127.0.0.1:$IPP_PORT/ then run $APPROOT/bin/configure-cups-queue." >>"$LPADMIN_LOG"
+fi
+exit 0
 POST
 chmod 0755 "$SCRIPTS/postinstall"
 
