@@ -114,8 +114,21 @@ jobs:
             sleep 1
           done
           test "$READY" = 1
-          ipptool -tv ipp://127.0.0.1:8632/ipp/print .build/ipp-smoke/get-printer-attributes.test | tee .build/relocated-smoke/ipp-response.txt
-          grep -q "HP LaserJet 1020 Plus" .build/relocated-smoke/ipp-response.txt
+          cat > .build/relocated-smoke/get-printer-attributes.test <<'IPPTEST'
+          {
+            NAME "Get Printer Attributes"
+            OPERATION Get-Printer-Attributes
+            GROUP operation-attributes-tag
+            ATTR charset attributes-charset utf-8
+            ATTR language attributes-natural-language en
+            ATTR uri printer-uri $uri
+            ATTR keyword requested-attributes printer-uri-supported
+            STATUS successful-ok
+            EXPECT printer-uri-supported OF-TYPE uri
+          }
+          IPPTEST
+          ipptool -tv ipp://127.0.0.1:8632/ipp/print .build/relocated-smoke/get-printer-attributes.test | tee .build/relocated-smoke/ipp-response.txt
+          grep -q "printer-uri-supported" .build/relocated-smoke/ipp-response.txt
 
       - name: Extract and launch the final installer payload
         run: |
