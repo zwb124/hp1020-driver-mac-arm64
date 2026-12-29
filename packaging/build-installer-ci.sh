@@ -9,6 +9,7 @@ APPROOT="$PKGROOT/Library/Printers/HP1020Printer"
 BIN="$APPROOT/bin"
 LIB="$APPROOT/lib"
 SCRIPTS="$ROOT/packaging/pkg-scripts"
+PAPPL_STAGE="$ROOT/.build/pappl-1.4.10/stage"
 
 : "${HP1020_HOST:=10.164.16.91}"
 : "${HP1020_RAW_PORT:=9100}"
