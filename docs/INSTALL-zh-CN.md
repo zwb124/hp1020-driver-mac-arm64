@@ -1,12 +1,13 @@
-# HP1020 Printer Application 0.3.8：安装与使用（macOS ARM64）
+# HP1020 Printer Application 0.4.0：安装与使用（macOS ARM64）
 
-本文对应安装包：`HP1020-Printer-Application-0.3.8-arm64.pkg`。
+本文对应安装包：`HP1020-Printer-Application-0.4.0-arm64.pkg`。
 
 ## 1. 安装前确认
 
 - 适用于 Apple Silicon（M 系列）Mac。
 - 打印机为 HP LaserJet 1020 / 1020 Plus。
-- 打印机通过网络打印服务器提供 RAW TCP 服务；已验证设备为 UGREEN CM428，地址为 `10.164.16.91:9100`。
+- 支持通过网络 RAW TCP/AppSocket 连接，或直接通过 USB 连接到 Mac。
+- 0.4.0 不再将打印机 IP 地址写入安装包。
 - **不要先卸载旧版 `HP_LaserJet_1020` 队列或旧版 CUPS 驱动。** 新版使用独立的 Printer Application 服务和本地 IPP 队列，旧版保留作回滚。
 
 ## 2. 安装
@@ -104,7 +105,7 @@ lp -d HP1020_Printer_Application "/完整路径/测试文件.pdf"
 
 ## 7. 卸载新版（不会卸载旧版）
 
-0.3.8 的安装包没有单独的卸载器。若确实要移除新版，先停止服务并删除**仅新版**的队列：
+0.4.0 的安装包没有单独的卸载器。若确实要移除新版，先停止服务并删除**仅新版**的队列：
 
 ```sh
 sudo launchctl bootout system /Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist
