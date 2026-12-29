@@ -21,7 +21,7 @@ permissions:
 
 concurrency:
   group: printer-application-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   pappl-framework:
