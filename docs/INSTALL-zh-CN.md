@@ -27,7 +27,7 @@ sudo launchctl print system/com.zwb124.hp1020-printer-app
 打开本机管理页面：
 
 ```text
-http://127.0.0.1:8631/
+http://127.0.0.1:8631/addprinter
 ```
 
 点击 **Add Printer**。应用不再把任何打印机 IP 地址写死在安装包中；此版本配置一台 HP 1020 系列打印机，可在网络和 USB 连接方式之间选择。
