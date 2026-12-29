@@ -11,10 +11,8 @@ LIB="$APPROOT/lib"
 SCRIPTS="$ROOT/packaging/pkg-scripts"
 PAPPL_STAGE="$ROOT/.build/pappl-1.4.10/stage"
 
-: "${HP1020_HOST:=10.164.16.91}"
-: "${HP1020_RAW_PORT:=9100}"
 : "${HP1020_IPP_PORT:=8631}"
-: "${HP1020_VERSION:=0.3.4}"
+: "${HP1020_VERSION:=0.4.0}"
 
 if [[ ! -x "$ROOT/.build/bin/hp1020-printer-app" ]]; then
   echo "Missing compiled Printer Application binary." >&2
@@ -44,7 +42,7 @@ NOTICE
 chmod 0644 "$APPROOT/FIRMWARE-NOTICE.txt"
 
 OPENSSL_PREFIX="$(brew --prefix openssl@3)"
-bash "$ROOT/packaging/bundle-runtime.sh" "$ROOT" "$BIN" "$LIB" "$PAPPL_STAGE" "$OPENSSL_PREFIX"
+bash "$ROOT/packaging/bundle-runtime.sh" "$ROOT" "$BIN" "$LIB" "$PAPPL_STAGE" "$OPENSSL_PREFIX" "$(brew --prefix libusb)"
 
 cat > "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
