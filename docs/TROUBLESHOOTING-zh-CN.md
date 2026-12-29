@@ -58,7 +58,36 @@ nc -vz 127.0.0.1 8631
 
 如果端口没有监听，优先排查 Printer Application 服务，而不是重装或删除旧版 CUPS 驱动。
 
-## 4. IPP 接受任务，但打印机没有出纸
+## 4. 查看应用日志
+
+新版服务将标准输出和错误输出写入：
+
+```text
+/var/log/hp1020-printer-app.log
+```
+
+安装阶段创建 CUPS 队列的日志为：
+
+```text
+/var/log/hp1020-printer-app-install.log
+```
+
+查看最近日志：
+
+```sh
+tail -n 200 /var/log/hp1020-printer-app.log
+tail -n 100 /var/log/hp1020-printer-app-install.log
+```
+
+打印服务器地址和端口保存在：
+
+```text
+/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist
+```
+
+默认 RAW TCP 目标为构建时写入的 `10.164.16.91:9100`。如需修改，请按安装说明编辑 `ProgramArguments`，然后重新加载 launchd 服务。
+
+## 5. IPP 接受任务，但打印机没有出纸
 
 这表示问题可能发生在 IPP job callback、栅格转换、固件传输或 RAW TCP 设备连接阶段。逐项确认：
 
@@ -75,7 +104,7 @@ nc -vz 127.0.0.1 8631
 
 HP LaserJet 1020 系列需要加载 ACL 固件。项目使用 Apple HP 1020 ACL 固件，不应拿 HPLIP 的 `.fw` 文件替代。新版应用负责在独立 RAW TCP 会话中发送固件，再发送 ZjStream 打印数据；若日志显示固件文件缺失或传输失败，应保留原始错误信息，不要手工替换固件。
 
-## 5. 重启新版服务
+## 6. 重启新版服务
 
 只有在确认新版服务卡死或停止响应时才重启：
 
@@ -92,7 +121,7 @@ lpstat -t
 
 重启服务不会要求卸载旧版驱动，也不应删除旧版队列。
 
-## 6. 临时回到旧版
+## 7. 临时回到旧版
 
 如果新版持续无法打印：
 
@@ -102,7 +131,7 @@ lpstat -t
 
 不要删除 `/usr/libexec/cups/filter/rastertozjs`、`/usr/libexec/cups/backend/hp1020net`、`/Library/Printers/hp1020` 等旧版组件。
 
-## 7. 提交问题时请附上
+## 8. 提交问题时请附上
 
 - macOS 版本和芯片架构。
 - `sudo launchctl print system/com.zwb124.hp1020-printer-app` 输出。
