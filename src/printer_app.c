@@ -392,7 +392,7 @@ main(int argc, char *argv[])
   }
 
   pappl_system_t *system = papplSystemCreate(
-      PAPPL_SOPTIONS_MULTI_QUEUE | PAPPL_SOPTIONS_WEB_INTERFACE | PAPPL_SOPTIONS_WEB_LOG,
+      PAPPL_SOPTIONS_WEB_INTERFACE | PAPPL_SOPTIONS_WEB_LOG,
       "HP LaserJet 1020 Printer Application", ipp_port, NULL,
       state_dir, NULL, PAPPL_LOGLEVEL_INFO, NULL, false);
   if (!system) {
