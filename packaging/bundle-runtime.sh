@@ -86,11 +86,22 @@ while IFS= read -r dep; do
   [ -f "$LIB/$depbase" ] || { echo "Missing bundled app dependency: $dep" >&2; exit 2; }
   install_name_tool -change "$dep" "@rpath/$depbase" "$BIN/hp1020-printer-app"
 done < <(otool -L "$BIN/hp1020-printer-app" | tail -n +2 | sed 's/^[[:space:]]*//' | awk '{print $1}')
+# Remove build-machine/Homebrew rpaths before adding the sole package-relative app rpath.
+while IFS= read -r old_rpath; do
+  [ -n "$old_rpath" ] || continue
+  [ "$old_rpath" = "@executable_path/../lib" ] && continue
+  install_name_tool -delete_rpath "$old_rpath" "$BIN/hp1020-printer-app"
+done < <(otool -l "$BIN/hp1020-printer-app" | awk '$1 == "cmd" && $2 == "LC_RPATH" { getline; getline; print $2 }')
 install_name_tool -add_rpath "@executable_path/../lib" "$BIN/hp1020-printer-app" 2>/dev/null || true
 
 for dylib in "$LIB"/*.dylib; do
   [ -f "$dylib" ] || continue
   install_name_tool -id "@rpath/$(basename "$dylib")" "$dylib"
+  # Dylib dependencies are rewritten to @loader_path; remove any build-prefix rpaths.
+  while IFS= read -r old_rpath; do
+    [ -n "$old_rpath" ] || continue
+    install_name_tool -delete_rpath "$old_rpath" "$dylib"
+  done < <(otool -l "$dylib" | awk '$1 == "cmd" && $2 == "LC_RPATH" { getline; getline; print $2 }')
   while IFS= read -r dep; do
     [ -n "$dep" ] || continue
     is_system_dependency "$dep" && continue
