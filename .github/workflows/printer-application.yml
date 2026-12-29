@@ -43,6 +43,11 @@ jobs:
           clang --version
           /usr/bin/cups-config --version
 
+      - name: Validate packaging shell scripts
+        run: |
+          set -euxo pipefail
+          bash -n packaging/build-installer-ci.sh packaging/build-pappl-ci.sh packaging/bundle-runtime.sh
+
       - name: Build and test pinned PAPPL
         run: bash packaging/build-pappl-ci.sh
 
@@ -135,6 +140,8 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$APP"
           find "$LIB" -maxdepth 1 -name '*.dylib' -type f -exec codesign --verify --strict --verbose=2 {} \;
           ! otool -L "$APP" | grep -E '/opt/homebrew|/usr/local/opt|/Users/runner'
+          ! otool -l "$APP" | grep -E '/opt/homebrew|/usr/local/opt|/Users/runner'
+          ! find "$LIB" -maxdepth 1 -name '*.dylib' -type f -exec otool -L {} \; | grep -E '/opt/homebrew|/usr/local/opt|/Users/runner'
           mkdir -p .build/pkg-extracted-smoke-state
           "$APP" --host 127.0.0.1 --port 9 --acl "$ACL" --state "$PWD/.build/pkg-extracted-smoke-state" --ipp-port 8633 > .build/pkg-extracted-smoke.log 2>&1 &
           APP_PID=$!
