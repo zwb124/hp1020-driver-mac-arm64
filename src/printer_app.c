@@ -29,6 +29,8 @@ typedef struct {
   bool failed;
 } job_context_t;
 
+static char g_acl_path[1024];
+
 static unsigned
 paper_code(const char *name)
 {
@@ -156,7 +158,7 @@ raster_end_job(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t *de
   const char *device_uri = printer ? papplPrinterGetDeviceURI(printer) : NULL;
   uint8_t *firmware = NULL;
   size_t firmware_length = 0;
-  int status = hp1020_wrap_acl(g_config.acl_path, &firmware, &firmware_length);
+  int status = hp1020_wrap_acl(g_acl_path, &firmware, &firmware_length);
   if (status != 0 || !device_uri || !*device_uri) {
     if (firmware) hp1020_buffer_free(firmware, firmware_length);
     hp1020_buffer_free(bytes, length);
@@ -273,7 +275,7 @@ main(int argc, char *argv[])
 
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--acl") && i + 1 < argc) {
-      snprintf(g_config.acl_path, sizeof(g_config.acl_path), "%s", argv[++i]);
+      snprintf(g_acl_path, sizeof(g_acl_path), "%s", argv[++i]);
     } else if (!strcmp(argv[i], "--state") && i + 1 < argc) {
       state_dir = argv[++i];
     } else if (!strcmp(argv[i], "--ipp-port") && i + 1 < argc) {
@@ -284,7 +286,7 @@ main(int argc, char *argv[])
     }
   }
 
-  if (!g_config.acl_path[0] || access(g_config.acl_path, R_OK) != 0) {
+  if (!g_acl_path[0] || access(g_acl_path, R_OK) != 0) {
     usage(argv[0]);
     return 2;
   }
