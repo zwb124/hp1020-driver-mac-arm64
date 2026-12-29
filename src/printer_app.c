@@ -468,7 +468,9 @@ setup_page(pappl_client_t *client, void *data)
     "<p>Network IP/hostname: <input name=\"hostname\" placeholder=\"192.168.1.100\"></p>\n"
     "<p><button type=\"submit\">Add Printer</button></p>\n"
     "</form>\n");
+  fprintf(stderr, "[setup] before footer\\n");
   papplClientHTMLFooter(client);
+  fprintf(stderr, "[setup] after footer\\n");
   fprintf(stderr, "[setup] response complete\\n");
   return true;
 }
