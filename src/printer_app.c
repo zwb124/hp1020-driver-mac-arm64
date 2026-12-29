@@ -455,8 +455,8 @@ setup_page(pappl_client_t *client, void *data)
     "<p>Printer name: <input name=\"printer_name\" required value=\"HP1020\"></p>\n"
     "<p>Connection: <select name=\"device_uri\" id=\"device_uri\">\n"
     "<option value=\"\">Select USB device</option>\n");
-  setup_device_data_t data = { client };
-  papplDeviceList(PAPPL_DEVTYPE_USB, setup_device_cb, &data, NULL, NULL);
+  setup_device_data_t device_data = { client };
+  papplDeviceList(PAPPL_DEVTYPE_USB, setup_device_cb, &device_data, NULL, NULL);
   papplClientHTMLPuts(client,
     "<option value=\"socket\">Network Printer (RAW/AppSocket)</option>\n"
     "</select></p>\n"
