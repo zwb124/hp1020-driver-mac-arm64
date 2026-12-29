@@ -35,6 +35,7 @@ fi
 /usr/bin/lpstat -v "$QUEUE_NAME"
 QUEUE
 chmod 0755 "$BIN/configure-cups-queue"
+bash -n "$BIN/configure-cups-queue"
 install -m 0755 "$ROOT/.build/bin/hp1020-printer-app" "$BIN/hp1020-printer-app"
 
 # Bundle the exact ACL firmware as a package payload; never source it from the target Mac.
@@ -178,6 +179,7 @@ ls -l "$PKG_EXPANDED/Scripts"
 PAYLOAD_LIST="$(pkgutil --payload-files "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg")"
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/firmware/hp1020.acl'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/lib/libpappl.1.dylib'
+printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/bin/configure-cups-queue'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist'
 echo "$PAYLOAD_LIST" | grep 'HP1020Printer' | sort
 
