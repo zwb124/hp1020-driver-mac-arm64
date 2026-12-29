@@ -185,6 +185,39 @@ pub unsafe extern "C" fn hp1020_send_job(
     .unwrap_or(-10)
 }
 
+
+/// Wrap the HP 1020 ACL firmware for transport through PAPPL devices (USB or socket).
+#[no_mangle]
+pub unsafe extern "C" fn hp1020_wrap_acl(
+    acl_path: *const c_char,
+    output: *mut *mut u8,
+    length: *mut usize,
+) -> i32 {
+    if acl_path.is_null() || output.is_null() || length.is_null() {
+        return -1;
+    }
+    *output = std::ptr::null_mut();
+    *length = 0;
+    catch_unwind(AssertUnwindSafe(|| {
+        let path = match CStr::from_ptr(acl_path).to_str() {
+            Ok(v) if !v.is_empty() => v,
+            _ => return -2,
+        };
+        let acl = match std::fs::read(Path::new(path)) {
+            Ok(v) if !v.is_empty() => v,
+            _ => return -3,
+        };
+        let wrapped = match crate::firmware::wrap_apple_acl(&acl) {
+            Ok(v) => v,
+            Err(_) => return -4,
+        };
+        let boxed = wrapped.into_boxed_slice();
+        *length = boxed.len();
+        *output = Box::into_raw(boxed).cast::<u8>();
+        0
+    })).unwrap_or(-5)
+}
+
 /// Destroy a job that has not been finished.
 #[no_mangle]
 pub unsafe extern "C" fn hp1020_job_destroy(handle: *mut c_void) {
