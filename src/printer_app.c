@@ -136,7 +136,8 @@ device_write_all(pappl_device_t *device, const uint8_t *buffer, size_t length)
     if (count <= 0) return false;
     offset += (size_t)count;
   }
-  return papplDeviceFlush(device);
+  papplDeviceFlush(device);
+  return true;
 }
 
 static bool
