@@ -218,7 +218,7 @@ done
 
 # Remove the older legacy CUPS PPD/filter/backend installation as requested.
 # These paths are specific to the previous HP1020 driver project.
- /bin/rm -rf /Library/Printers/hp1020
+/bin/rm -rf /Library/Printers/hp1020
 /bin/rm -f "/Library/Printers/PPDs/Contents/Resources/HP LaserJet 1020 Network.ppd"
 /bin/rm -f /usr/libexec/cups/filter/rastertozjs
 /bin/rm -f /usr/libexec/cups/backend/hp1020net
@@ -229,7 +229,7 @@ done
 /bin/rm -f /var/log/hp1020-printer-app-0.4.2.log /var/log/hp1020-printer-app-0.4.2-install.log
 
 # Forget receipts only; this does not remove files by itself.
- /usr/sbin/pkgutil --forget com.zwb124.hp1020-printer-app >/dev/null 2>&1 || true
+/usr/sbin/pkgutil --forget com.zwb124.hp1020-printer-app >/dev/null 2>&1 || true
 /usr/sbin/pkgutil --forget com.zwb124.hp1020-printer-app-0.4.1 >/dev/null 2>&1 || true
 /usr/sbin/pkgutil --forget com.zwb124.hp1020-printer-app-0.4.2 >/dev/null 2>&1 || true
 
@@ -239,7 +239,8 @@ chmod 0755 "$SCRIPTS/uninstall-all.sh"
 bash -n "$SCRIPTS/preinstall" "$SCRIPTS/uninstall-all.sh"
 test -x "$SCRIPTS/postinstall"
 test -x "$SCRIPTS/preinstall"
-bash -n "$SCRIPTS/postinstall" "$SCRIPTS/preinstall"
+test -x "$SCRIPTS/uninstall-all.sh"
+bash -n "$SCRIPTS/postinstall" "$SCRIPTS/preinstall" "$SCRIPTS/uninstall-all.sh"
 if grep -nE '^[[:space:]]*/usr/sbin/accept([[:space:]]|$)' "$SCRIPTS/postinstall"; then
   echo "Installer must not depend on the removed macOS accept utility." >&2
   exit 2
