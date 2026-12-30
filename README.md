@@ -77,13 +77,13 @@ Tested host platform: macOS 27.3.1 (build 26C91), Apple Silicon, CUPS 2.3.4. Fut
 
 ```sh
 sudo launchctl print system/com.zwb124.hp1020-printer-app
-nc -vz 127.0.0.1 8632
+nc -vz 127.0.0.1 8631
 ```
 
-Application log: `/var/log/hp1020-printer-app-0.4.2.log`.
+Application log: `/var/log/hp1020-printer-app.log`.
 
 ## Rollback
 
-Do not remove the known-working 0.3.8 installation or legacy queue while testing 0.4.2. The 0.4.2 service is installed side-by-side and does not overwrite the 0.3.8 application, its launchd service, its support files, its IPP port, or legacy CUPS files. See [the Chinese install guide](docs/INSTALL-zh-CN.md) and [troubleshooting guide](docs/TROUBLESHOOTING-zh-CN.md).
+The 0.4.2 installer intentionally removes previous HP1020 project installations, including the 0.3.8 PAPPL runtime and legacy CUPS driver files. There is no side-by-side rollback after installation. See [the Chinese install guide](docs/INSTALL-zh-CN.md) and [troubleshooting guide](docs/TROUBLESHOOTING-zh-CN.md).
 
 Independent community project; not affiliated with HP Inc.
