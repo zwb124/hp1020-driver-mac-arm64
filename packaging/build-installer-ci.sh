@@ -5,13 +5,13 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || { echo "Installer packaging requires native Apple Silicon macOS." >&2; exit 2; }
 PKGROOT="$ROOT/.build/pkgroot"
-APPROOT="$PKGROOT/Library/Printers/HP1020Printer-0.4.2"
+APPROOT="$PKGROOT/Library/Printers/HP1020Printer"
 BIN="$APPROOT/bin"
 LIB="$APPROOT/lib"
 SCRIPTS="$ROOT/packaging/pkg-scripts"
 PAPPL_STAGE="$ROOT/.build/pappl-1.4.10/stage"
 
-: "${HP1020_IPP_PORT:=8632}"
+: "${HP1020_IPP_PORT:=8631}"
 : "${HP1020_VERSION:=0.4.2}"
 : "${HP1020_NETWORK_HOST:=10.164.16.91}"
 : "${HP1020_NETWORK_PORT:=9100}"
@@ -30,7 +30,7 @@ if [[ "$#" -lt 1 || "$#" -gt 2 ]]; then
   echo "Use 'usb' to switch to direct USB discovery." >&2
   exit 2
 fi
-CONFIG_FILE="/Library/Application Support/HP1020Printer-0.4.2/network-host.conf"
+CONFIG_FILE="/Library/Application Support/HP1020Printer/network-host.conf"
 if [[ "$1" == "usb" ]]; then
   /bin/rm -f "$CONFIG_FILE"
 else
@@ -44,15 +44,15 @@ else
   /usr/sbin/chown root:wheel "$CONFIG_FILE"
   /bin/chmod 0644 "$CONFIG_FILE"
 fi
-/usr/bin/launchctl kickstart -k system/com.zwb124.hp1020-printer-app-0.4.2
-echo "HP1020 printer target updated. Add ipp://127.0.0.1:${HP1020_IPP_PORT:-8632}/ipp/print in macOS Printers & Scanners."
+/usr/bin/launchctl kickstart -k system/com.zwb124.hp1020-printer-app
+echo "HP1020 printer target updated. Add ipp://127.0.0.1:${HP1020_IPP_PORT:-8631}/ipp/print in macOS Printers & Scanners."
 CONFIG
 chmod 0755 "$BIN/configure-network-printer"
 bash -n "$BIN/configure-network-printer"
-mkdir -p "$PKGROOT/Library/Application Support/HP1020Printer-0.4.2"
+mkdir -p "$PKGROOT/Library/Application Support/HP1020Printer"
 if [[ -n "$HP1020_NETWORK_HOST" ]]; then
-  printf '%s:%s\n' "$HP1020_NETWORK_HOST" "$HP1020_NETWORK_PORT" > "$PKGROOT/Library/Application Support/HP1020Printer-0.4.2/network-host.conf"
-  chmod 0644 "$PKGROOT/Library/Application Support/HP1020Printer-0.4.2/network-host.conf"
+  printf '%s:%s\n' "$HP1020_NETWORK_HOST" "$HP1020_NETWORK_PORT" > "$PKGROOT/Library/Application Support/HP1020Printer/network-host.conf"
+  chmod 0644 "$PKGROOT/Library/Application Support/HP1020Printer/network-host.conf"
 fi
 install -m 0755 "$ROOT/.build/bin/hp1020-printer-app" "$BIN/hp1020-printer-app"
 
@@ -78,40 +78,40 @@ chmod 0644 "$APPROOT/FIRMWARE-NOTICE.txt"
 OPENSSL_PREFIX="$(brew --prefix openssl@3)"
 bash "$ROOT/packaging/bundle-runtime.sh" "$ROOT" "$BIN" "$LIB" "$PAPPL_STAGE" "$OPENSSL_PREFIX" "$(brew --prefix libusb)"
 
-cat > "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app-0.4.2.plist" <<EOF
+cat > "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>com.zwb124.hp1020-printer-app-0.4.2</string>
+  <key>Label</key><string>com.zwb124.hp1020-printer-app</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/Library/Printers/HP1020Printer-0.4.2/bin/hp1020-printer-app</string>
-    <string>--acl</string><string>/Library/Printers/HP1020Printer-0.4.2/firmware/hp1020.acl</string>
-    <string>--state</string><string>/Library/Application Support/HP1020Printer-0.4.2</string>
+    <string>/Library/Printers/HP1020Printer/bin/hp1020-printer-app</string>
+    <string>--acl</string><string>/Library/Printers/HP1020Printer/firmware/hp1020.acl</string>
+    <string>--state</string><string>/Library/Application Support/HP1020Printer</string>
     <string>--ipp-port</string><string>$HP1020_IPP_PORT</string>
-    <string>--network-config</string><string>/Library/Application Support/HP1020Printer-0.4.2/network-host.conf</string>
+    <string>--network-config</string><string>/Library/Application Support/HP1020Printer/network-host.conf</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>/var/log/hp1020-printer-app-0.4.2.log</string>
-  <key>StandardErrorPath</key><string>/var/log/hp1020-printer-app-0.4.2.log</string>
+  <key>StandardOutPath</key><string>/var/log/hp1020-printer-app.log</string>
+  <key>StandardErrorPath</key><string>/var/log/hp1020-printer-app.log</string>
 </dict>
 </plist>
 EOF
-chmod 0644 "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app-0.4.2.plist"
+chmod 0644 "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist"
 
 mkdir -p "$SCRIPTS"
 cat > "$SCRIPTS/postinstall" <<'POST'
 #!/bin/bash
 set -euo pipefail
-APPROOT="/Library/Printers/HP1020Printer-0.4.2"
+APPROOT="/Library/Printers/HP1020Printer"
 ACL_DST="$APPROOT/firmware/hp1020.acl"
-LABEL="com.zwb124.hp1020-printer-app-0.4.2"
-PLIST="/Library/LaunchDaemons/com.zwb124.hp1020-printer-app-0.4.2.plist"
+LABEL="com.zwb124.hp1020-printer-app"
+PLIST="/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist"
 QUEUE="HP1020_Printer_Application"
-IPP_PORT=8632
-LPADMIN_LOG="/var/log/hp1020-printer-app-0.4.2-install.log"
+IPP_PORT=8631
+LPADMIN_LOG="/var/log/hp1020-printer-app-install.log"
 
 # Third-party dylibs and ACL firmware are payload files, not host prerequisites.
 if [ ! -s "$ACL_DST" ]; then
@@ -149,14 +149,14 @@ done
 if [ "$READY" -ne 1 ]; then
   echo "ERROR: HP1020 Printer Application did not open 127.0.0.1:$IPP_PORT." >&2
   launchctl print "system/$LABEL" >&2 || true
-  /usr/bin/tail -100 /var/log/hp1020-printer-app-0.4.2.log >&2 || true
+  /usr/bin/tail -100 /var/log/hp1020-printer-app.log >&2 || true
   exit 1
 fi
 
 # Preserve existing legacy CUPS queues during upgrade. The new service
 # exposes an IPP Everywhere endpoint; no browser-based setup is required.
-if [ -s "/Library/Application Support/HP1020Printer-0.4.2/network-host.conf" ]; then
-  echo "HP1020 network target: $(cat "/Library/Application Support/HP1020Printer-0.4.2/network-host.conf")" >>"$LPADMIN_LOG"
+if [ -s "/Library/Application Support/HP1020Printer/network-host.conf" ]; then
+  echo "HP1020 network target: $(cat "/Library/Application Support/HP1020Printer/network-host.conf")" >>"$LPADMIN_LOG"
 else
   echo "HP1020 is configured for automatic direct-USB discovery." >>"$LPADMIN_LOG"
 fi
@@ -182,7 +182,7 @@ fi
 
 mkdir -p "$ROOT/.build"
 pkgbuild --root "$PKGROOT" --scripts "$SCRIPTS" \
-  --identifier com.zwb124.hp1020-printer-app-0.4.2 \
+  --identifier com.zwb124.hp1020-printer-app \
   --version "$HP1020_VERSION" \
   --install-location / \
   "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
@@ -197,11 +197,11 @@ test -x "$PKG_EXPANDED/Scripts/postinstall"
 ls -l "$PKG_EXPANDED/Scripts"
 
 PAYLOAD_LIST="$(pkgutil --payload-files "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg")"
-printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer-0.4.2/firmware/hp1020.acl'
-printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer-0.4.2/lib/libpappl.1.dylib'
-printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer-0.4.2/bin/configure-network-printer'
-printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Application Support/HP1020Printer-0.4.2/network-host.conf'
-printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/LaunchDaemons/com.zwb124.hp1020-printer-app-0.4.2.plist'
+printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/firmware/hp1020.acl'
+printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/lib/libpappl.1.dylib'
+printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/bin/configure-network-printer'
+printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Application Support/HP1020Printer/network-host.conf'
+printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist'
 echo "$PAYLOAD_LIST" | grep 'HP1020Printer' | sort
 
 file "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
