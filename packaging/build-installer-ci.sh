@@ -67,6 +67,102 @@ echo "The macOS queue uses the local IPP service; change the target later in HP1
 CONFIG
 chmod 0755 "$BIN/configure-network-printer"
 bash -n "$BIN/configure-network-printer"
+
+# Finder-launchable uninstaller. The user chooses whether to preserve
+# the protected network target and PAPPL state before authorizing removal.
+cat > "$APPROOT/uninstall.command" <<'UNINSTALL_COMMAND'
+#!/bin/bash
+set -euo pipefail
+
+LABEL="com.zwb124.hp1020-printer-app"
+CONFIG_DIR="/Library/Application Support/HP1020Printer"
+
+if [[ "${1:-}" == "--root" ]]; then
+  MODE="${2:-}"
+else
+  echo "HP1020 Printer Application 卸载程序"
+  echo
+  echo "1) 彻底卸载：删除程序、后台服务、打印队列、网络配置和运行状态"
+  echo "2) 卸载程序但保留网络配置与运行状态"
+  echo
+  read -r -p "请选择 [1/2]（直接回车取消）: " MODE
+fi
+
+case "$MODE" in
+  1|2) ;;
+  *) echo "已取消卸载。"; exit 0 ;;
+esac
+
+if [[ "$(/usr/bin/id -u)" -ne 0 ]]; then
+  /usr/bin/osascript - "$0" "$MODE" <<'APPLESCRIPT'
+on run argv
+  set scriptPath to item 1 of argv
+  set uninstallMode to item 2 of argv
+  set commandText to "/bin/bash " & quoted form of scriptPath & " --root " & quoted form of uninstallMode
+  set resultText to do shell script commandText with administrator privileges
+  display dialog resultText buttons {"完成"} default button "完成" with title "HP1020 卸载结果"
+end run
+APPLESCRIPT
+  exit $?
+fi
+
+echo "正在停止 HP1020 后台服务..."
+for label in \
+  "$LABEL" \
+  com.zwb124.hp1020-printer-app-0.4.1 \
+  com.zwb124.hp1020-printer-app-0.4.2; do
+  /bin/launchctl bootout "system/$label" >/dev/null 2>&1 || true
+done
+
+echo "正在删除 HP1020 打印队列..."
+for queue in HP1020_Printer HP1020_Printer_Application HP_LaserJet_1020; do
+  /usr/sbin/lpadmin -x "$queue" >/dev/null 2>&1 || true
+done
+
+echo "正在删除后台服务定义和应用程序..."
+for plist in \
+  /Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist \
+  /Library/LaunchDaemons/com.zwb124.hp1020-printer-app-0.4.1.plist \
+  /Library/LaunchDaemons/com.zwb124.hp1020-printer-app-0.4.2.plist; do
+  /bin/rm -f "$plist"
+done
+/bin/rm -rf "/Applications/HP1020 Printer Utility.app"
+
+for path in \
+  /Library/Printers/HP1020Printer \
+  /Library/Printers/HP1020Printer-0.4.1 \
+  /Library/Printers/HP1020Printer-0.4.2 \
+  /Library/Printers/hp1020 \
+  "/Library/Printers/PPDs/Contents/Resources/HP LaserJet 1020 Network.ppd"; do
+  /bin/rm -rf "$path"
+done
+/bin/rm -f /usr/libexec/cups/filter/rastertozjs /usr/libexec/cups/backend/hp1020net
+
+if [[ "$MODE" == "1" ]]; then
+  /bin/rm -rf "$CONFIG_DIR" \
+    "/Library/Application Support/HP1020Printer-0.4.1" \
+    "/Library/Application Support/HP1020Printer-0.4.2" \
+    "/Library/Caches/com.zwb124.hp1020-printer-app" \
+    "/Library/Preferences/com.zwb124.hp1020-printer-app"
+else
+  echo "已保留网络配置和运行状态：$CONFIG_DIR"
+fi
+
+/bin/rm -f /var/log/hp1020-printer-app*.log
+/usr/sbin/launchctl kickstart -k system/org.cups.cupsd >/dev/null 2>&1 || true
+
+while IFS= read -r receipt; do
+  /usr/sbin/pkgutil --forget "$receipt" >/dev/null 2>&1 || true
+done < <(/usr/sbin/pkgutil --pkgs | /usr/bin/grep -i hp1020 || true)
+
+if [[ "$MODE" == "1" ]]; then
+  echo "HP1020 已彻底卸载，程序文件、服务、打印队列及配置均已清理。"
+else
+  echo "HP1020 程序已卸载；网络配置和运行状态已保留。"
+fi
+UNINSTALL_COMMAND
+chmod 0755 "$APPROOT/uninstall.command"
+bash -n "$APPROOT/uninstall.command"
 mkdir -p "$PKGROOT/Library/Application Support/HP1020Printer"
 # No printer address is embedded in the installer.
 install -m 0755 "$ROOT/.build/bin/hp1020-printer-app" "$BIN/hp1020-printer-app"
@@ -246,6 +342,8 @@ test -x "$SCRIPTS/postinstall"
 test -x "$SCRIPTS/preinstall"
 test -x "$SCRIPTS/uninstall-all.sh"
 bash -n "$SCRIPTS/postinstall" "$SCRIPTS/preinstall" "$SCRIPTS/uninstall-all.sh"
+bash -n "$APPROOT/uninstall.command"
+test -x "$APPROOT/uninstall.command"
 if grep -nE '^[[:space:]]*/usr/sbin/accept([[:space:]]|$)' "$SCRIPTS/postinstall"; then
   echo "Installer must not depend on the removed macOS accept utility." >&2
   exit 2
@@ -271,6 +369,7 @@ PAYLOAD_LIST="$(pkgutil --payload-files "$ROOT/.build/HP1020-Printer-Application
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/firmware/hp1020.acl'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/lib/libpappl.1.dylib'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/bin/configure-network-printer'
+printf '%s\\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/uninstall.command'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Applications/HP1020 Printer Utility.app/Contents/MacOS/HP1020PrinterUtility'
 ! printf '%s\n' "$PAYLOAD_LIST" | grep -q 'network-host.conf'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist'

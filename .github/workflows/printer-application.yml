@@ -17,9 +17,10 @@ on:
 permissions:
   contents: read
 
+# Isolate branches and never cancel an active package build.
 concurrency:
-  group: printer-application
-  cancel-in-progress: true
+  group: printer-application-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   pappl-framework:
