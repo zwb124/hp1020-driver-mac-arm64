@@ -1,11 +1,11 @@
-# HP1020 Printer Application 0.3.8：故障排查
+# HP1020 Printer Application 0.4.2：故障排查
 
 先区分三个环节：launchd 服务是否运行、本地 IPP 队列是否连接、打印任务是否真正送到打印机。不要只凭 CUPS 显示“已接受”判断物理打印成功。
 
 ## 1. 一次性收集状态
 
 ```sh
-sudo launchctl print system/com.zwb124.hp1020-printer-app
+sudo launchctl print system/com.zwb124.hp1020-printer-app-0.4.2
 lpstat -t
 lpstat -v
 ```
@@ -13,7 +13,7 @@ lpstat -v
 重点检查：
 
 - launchd 是否显示服务已加载、进程是否持续运行。
-- 新版队列是否指向 `ipp://127.0.0.1:8631/ipp/print`。
+- 新版队列是否指向 `ipp://127.0.0.1:8632/ipp/print`。
 - 队列是否 accepting requests，任务是否卡在 processing。
 - 旧版 `HP_LaserJet_1020` 队列是否仍存在（它应保持独立）。
 
@@ -22,7 +22,7 @@ lpstat -v
 先查看 launchd 详细状态：
 
 ```sh
-sudo launchctl print system/com.zwb124.hp1020-printer-app
+sudo launchctl print system/com.zwb124.hp1020-printer-app-0.4.2
 ```
 
 若服务未加载，检查安装包是否完整安装，以及系统是否因未签名/未公证而阻止执行。不要直接复制 dylib 或从其他版本覆盖程序文件；应使用同一版本的完整安装包重新安装。
@@ -44,16 +44,16 @@ log show --last 15m --style compact \
 lpstat -v
 ```
 
-新版队列应指向：
+0.4.2 测试队列应指向：
 
 ```text
-ipp://127.0.0.1:8631/ipp/print
+ipp://127.0.0.1:8632/ipp/print
 ```
 
 确认本机服务端口是否监听：
 
 ```sh
-nc -vz 127.0.0.1 8631
+nc -vz 127.0.0.1 8632
 ```
 
 如果端口没有监听，优先排查 Printer Application 服务，而不是重装或删除旧版 CUPS 驱动。
@@ -63,26 +63,26 @@ nc -vz 127.0.0.1 8631
 新版服务将标准输出和错误输出写入：
 
 ```text
-/var/log/hp1020-printer-app.log
+/var/log/hp1020-printer-app-0.4.2.log
 ```
 
 安装阶段创建 CUPS 队列的日志为：
 
 ```text
-/var/log/hp1020-printer-app-install.log
+/var/log/hp1020-printer-app-0.4.2-install.log
 ```
 
 查看最近日志：
 
 ```sh
-tail -n 200 /var/log/hp1020-printer-app.log
-tail -n 100 /var/log/hp1020-printer-app-install.log
+tail -n 200 /var/log/hp1020-printer-app-0.4.2.log
+tail -n 100 /var/log/hp1020-printer-app-0.4.2-install.log
 ```
 
 打印服务器地址和端口保存在：
 
 ```text
-/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist
+/Library/LaunchDaemons/com.zwb124.hp1020-printer-app-0.4.2.plist
 ```
 
 默认 RAW TCP 目标为构建时写入的 `10.164.16.91:9100`。如需修改，请按安装说明编辑 `ProgramArguments`，然后重新加载 launchd 服务。
@@ -109,13 +109,13 @@ HP LaserJet 1020 系列需要加载 ACL 固件。项目使用 Apple HP 1020 ACL 
 只有在确认新版服务卡死或停止响应时才重启：
 
 ```sh
-sudo launchctl kickstart -k system/com.zwb124.hp1020-printer-app
+sudo launchctl kickstart -k system/com.zwb124.hp1020-printer-app-0.4.2
 ```
 
 随后再次检查：
 
 ```sh
-sudo launchctl print system/com.zwb124.hp1020-printer-app
+sudo launchctl print system/com.zwb124.hp1020-printer-app-0.4.2
 lpstat -t
 ```
 
@@ -134,7 +134,7 @@ lpstat -t
 ## 8. 提交问题时请附上
 
 - macOS 版本和芯片架构。
-- `sudo launchctl print system/com.zwb124.hp1020-printer-app` 输出。
+- `sudo launchctl print system/com.zwb124.hp1020-printer-app-0.4.2` 输出。
 - `lpstat -t` 和 `lpstat -v` 输出。
 - 上述 `log show` 命令中与失败任务对应的完整错误。
 - CM428 的实际 IP、RAW 端口，以及打印机是否实际出纸。
