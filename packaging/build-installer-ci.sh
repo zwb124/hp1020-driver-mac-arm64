@@ -12,7 +12,9 @@ SCRIPTS="$ROOT/packaging/pkg-scripts"
 PAPPL_STAGE="$ROOT/.build/pappl-1.4.10/stage"
 
 : "${HP1020_IPP_PORT:=8631}"
-: "${HP1020_VERSION:=0.4.0}"
+: "${HP1020_VERSION:=0.4.1}"
+: "${HP1020_NETWORK_HOST:=10.164.16.91}"
+: "${HP1020_NETWORK_PORT:=9100}"
 
 if [[ ! -x "$ROOT/.build/bin/hp1020-printer-app" ]]; then
   echo "Missing compiled Printer Application binary." >&2
@@ -20,22 +22,38 @@ if [[ ! -x "$ROOT/.build/bin/hp1020-printer-app" ]]; then
 fi
 rm -rf "$PKGROOT"
 mkdir -p "$BIN" "$LIB" "$APPROOT/firmware" "$APPROOT" "$PKGROOT/Library/LaunchDaemons"
-cat > "$BIN/configure-cups-queue" <<'QUEUE'
+cat > "$BIN/configure-network-printer" <<'CONFIG'
 #!/bin/bash
 set -euo pipefail
-QUEUE_NAME="${1:-HP1020_Printer_Application}"
-IPP_PORT="${HP1020_IPP_PORT:-8631}"
-PRINTER_URI="${2:-ipp://127.0.0.1:${IPP_PORT}/ipp/print}"
-if ! /usr/bin/nc -z -w 2 127.0.0.1 "$IPP_PORT"; then
-  echo "HP1020 Printer Application is not listening on 127.0.0.1:$IPP_PORT" >&2
-  exit 1
+if [[ "$#" -lt 1 || "$#" -gt 2 ]]; then
+  echo "Usage: sudo $0 HOST [PORT]" >&2
+  echo "Use 'usb' to switch to direct USB discovery." >&2
+  exit 2
 fi
-/usr/sbin/lpadmin -p "$QUEUE_NAME" -E -v "$PRINTER_URI" -m everywhere -D "HP LaserJet 1020 (PAPPL)"
-/usr/bin/lpstat -p "$QUEUE_NAME"
-/usr/bin/lpstat -v "$QUEUE_NAME"
-QUEUE
-chmod 0755 "$BIN/configure-cups-queue"
-bash -n "$BIN/configure-cups-queue"
+CONFIG_FILE="/Library/Application Support/HP1020Printer/network-host.conf"
+if [[ "$1" == "usb" ]]; then
+  /bin/rm -f "$CONFIG_FILE"
+else
+  HOST="$1"
+  PORT="${2:-9100}"
+  case "$PORT" in *[!0-9]*|'') echo "Invalid port" >&2; exit 2;; esac
+  [[ "$PORT" -ge 1 && "$PORT" -le 65535 ]] || { echo "Invalid port" >&2; exit 2; }
+  [[ "$HOST" != *[!a-zA-Z0-9.-]* && -n "$HOST" ]] || { echo "Invalid host" >&2; exit 2; }
+  /usr/bin/install -d -o root -g wheel -m 0755 "$(dirname "$CONFIG_FILE")"
+  printf '%s:%s\n' "$HOST" "$PORT" > "$CONFIG_FILE"
+  /usr/sbin/chown root:wheel "$CONFIG_FILE"
+  /bin/chmod 0644 "$CONFIG_FILE"
+fi
+/usr/bin/launchctl kickstart -k system/com.zwb124.hp1020-printer-app
+echo "HP1020 printer target updated. Add ipp://127.0.0.1:${HP1020_IPP_PORT:-8631}/ipp/print in macOS Printers & Scanners."
+CONFIG
+chmod 0755 "$BIN/configure-network-printer"
+bash -n "$BIN/configure-network-printer"
+mkdir -p "$PKGROOT/Library/Application Support/HP1020Printer"
+if [[ -n "$HP1020_NETWORK_HOST" ]]; then
+  printf '%s:%s\n' "$HP1020_NETWORK_HOST" "$HP1020_NETWORK_PORT" > "$PKGROOT/Library/Application Support/HP1020Printer/network-host.conf"
+  chmod 0644 "$PKGROOT/Library/Application Support/HP1020Printer/network-host.conf"
+fi
 install -m 0755 "$ROOT/.build/bin/hp1020-printer-app" "$BIN/hp1020-printer-app"
 
 # Bundle the exact ACL firmware as a package payload; never source it from the target Mac.
@@ -72,6 +90,7 @@ cat > "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist" <<EOF
     <string>--acl</string><string>/Library/Printers/HP1020Printer/firmware/hp1020.acl</string>
     <string>--state</string><string>/Library/Application Support/HP1020Printer</string>
     <string>--ipp-port</string><string>$HP1020_IPP_PORT</string>
+    <string>--network-config</string><string>/Library/Application Support/HP1020Printer/network-host.conf</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>

@@ -359,129 +359,82 @@ driver_callback(pappl_system_t *system, const char *driver_name, const char *dev
 }
 
 
-typedef struct {
-  pappl_client_t *client;
-} setup_device_data_t;
-
 static bool
-setup_device_cb(const char *device_info, const char *device_uri,
-                const char *device_id, void *data)
+read_network_config(const char *path, char *host, size_t host_size, uint16_t *port)
 {
-  setup_device_data_t *setup = data;
-  pappl_client_t *client = setup->client;
-  papplClientHTMLPuts(client, "<option value=\"");
-  papplClientHTMLEscape(client, device_uri, strlen(device_uri));
-  papplClientHTMLPuts(client, "|");
-  papplClientHTMLEscape(client, device_id ? device_id : "", strlen(device_id ? device_id : ""));
-  papplClientHTMLPuts(client, "\">");
-  papplClientHTMLEscape(client, device_info, strlen(device_info));
-  papplClientHTMLPuts(client, "</option>\n");
-  return false;
+  FILE *fp = fopen(path, "r");
+  char line[512];
+  char *separator, *tail;
+  unsigned long parsed_port = 9100;
+  http_addrlist_t *addresses;
+
+  if (!fp) return false;
+  if (!fgets(line, sizeof(line), fp)) {
+    fclose(fp);
+    return false;
+  }
+  fclose(fp);
+
+  line[strcspn(line, "\r\n")] = '\0';
+  separator = strrchr(line, ':');
+  if (separator) {
+    *separator++ = '\0';
+    parsed_port = strtoul(separator, &tail, 10);
+    if (tail == separator || *tail || parsed_port == 0 || parsed_port > 65535)
+      return false;
+  }
+  if (!line[0] || strlen(line) >= host_size)
+    return false;
+
+  addresses = httpAddrGetList(line, AF_UNSPEC, NULL);
+  if (!addresses)
+    return false;
+  httpAddrFreeList(addresses);
+
+  snprintf(host, host_size, "%s", line);
+  *port = (uint16_t)parsed_port;
+  return true;
 }
 
 static bool
-setup_page(pappl_client_t *client, void *data)
+add_usb_device(const char *device_info, const char *device_uri,
+               const char *device_id, void *data)
 {
   pappl_system_t *system = data;
-  const char *status = NULL;
-  if (!papplClientHTMLAuthorize(client))
+  pappl_printer_t *printer;
+
+  if (!device_uri || strncmp(device_uri, "usb://", 6) != 0)
+    return false;
+  if ((!device_info || !strstr(device_info, "1020")) &&
+      (!device_id || !strstr(device_id, "1020")))
+    return false;
+  if (papplSystemFindPrinter(system, NULL, 0, device_uri))
     return false;
 
-  if (papplClientGetMethod(client) == HTTP_STATE_POST) {
-    cups_option_t *form = NULL;
-    int num_form = papplClientGetForm(client, &form);
-    char printer_name[128] = "";
-    char device_uri[1024] = "";
-    char device_id[1024] = "";
-    const char *value;
-
-    if (num_form <= 0 || !papplClientIsValidForm(client, num_form, form)) {
-      status = "Invalid form submission.";
-    } else {
-      value = cupsGetOption("printer_name", num_form, form);
-      if (value) snprintf(printer_name, sizeof(printer_name), "%s", value);
-      value = cupsGetOption("device_uri", num_form, form);
-      if (value) snprintf(device_uri, sizeof(device_uri), "%s", value);
-
-      if (!printer_name[0]) {
-        status = "Please enter a printer name.";
-      } else if (!strcmp(device_uri, "socket")) {
-        char hostname[256] = "";
-        http_addrlist_t *addresses;
-        value = cupsGetOption("hostname", num_form, form);
-        if (value) snprintf(hostname, sizeof(hostname), "%s", value);
-        if (!hostname[0] || (addresses = httpAddrGetList(hostname, AF_UNSPEC, "9100")) == NULL) {
-          status = "Unable to resolve the network printer hostname or IP address.";
-        } else {
-          httpAddrFreeList(addresses);
-          httpAssembleURI(HTTP_URI_CODING_ALL, device_uri, sizeof(device_uri),
-                          "socket", NULL, hostname, 9100, "/");
-        }
-      } else {
-        char *separator = strchr(device_uri, '|');
-        if (!separator) {
-          status = "Please select a USB printer.";
-        } else {
-          *separator++ = '\0';
-          snprintf(device_id, sizeof(device_id), "%s", separator);
-        }
-      }
-
-      if (!status && device_uri[0]) {
-        pappl_printer_t *printer = papplPrinterCreate(system, 0, printer_name,
-                                                       "hp1020",
-                                                       device_id[0] ? device_id : NULL,
-                                                       device_uri);
-        if (printer) {
-          cupsFreeOptions(num_form, form);
-          papplClientRespondRedirect(client, HTTP_STATUS_SEE_OTHER, "/");
-          return true;
-        }
-        status = strerror(errno);
-      }
-    }
-    cupsFreeOptions(num_form, form);
+  printer = papplPrinterCreate(system, 0, "HP LaserJet 1020", "hp1020",
+                               device_id, device_uri);
+  if (printer) {
+    fprintf(stderr, "HP1020: discovered and added USB printer: %s\n", device_info ? device_info : device_uri);
+    return true;
   }
-
-  // Custom PAPPL resource callbacks must start the HTTP response before writing HTML.
-  if (!papplClientRespond(client, HTTP_STATUS_OK, NULL, "text/html", 0, 0))
-    return false;
-
-  papplClientHTMLHeader(client, "HP LaserJet 1020 - Add Printer", 0);
-  papplClientHTMLPuts(client, "<h1>Add Printer</h1>\n");
-  if (status) {
-    papplClientHTMLPuts(client, "<p class=\"banner\">");
-    papplClientHTMLEscape(client, status, strlen(status));
-    papplClientHTMLPuts(client, "</p>\n");
-  }
-  papplClientHTMLStartForm(client, "/addprinter", false);
-  papplClientHTMLPuts(client,
-    "<p>Printer name: <input name=\"printer_name\" required value=\"HP1020\"></p>\n"
-    "<p>Connection: <select name=\"device_uri\" id=\"device_uri\">\n"
-    "<option value=\"\">Select USB device</option>\n");
-  setup_device_data_t device_data = { client };
-  papplDeviceList(PAPPL_DEVTYPE_USB, setup_device_cb, &device_data, NULL, NULL);
-  papplClientHTMLPuts(client,
-    "<option value=\"socket\">Network Printer (RAW/AppSocket)</option>\n"
-    "</select></p>\n"
-    "<p>Network IP/hostname: <input name=\"hostname\" placeholder=\"192.168.1.100\"></p>\n"
-    "<p><button type=\"submit\">Add Printer</button></p>\n"
-    "</form>\n");
-  papplClientHTMLFooter(client);
-  return true;
+  fprintf(stderr, "HP1020: could not add USB printer %s: %s\n", device_uri, strerror(errno));
+  return false;
 }
 
 static void
 usage(const char *name)
 {
-  fprintf(stderr, "Usage: %s --acl /path/to/hp1020.acl [--state DIR] [--ipp-port PORT]\n", name);
+  fprintf(stderr, "Usage: %s --acl /path/to/hp1020.acl [--state DIR] [--ipp-port PORT] [--network-config FILE]\n", name);
 }
 
 int
 main(int argc, char *argv[])
 {
   const char *state_dir = "/Library/Application Support/HP1020Printer";
+  const char *network_config = NULL;
   int ipp_port = 0;
+  char network_host[256] = "";
+  uint16_t network_port = 9100;
 
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--acl") && i + 1 < argc) {
@@ -490,6 +443,8 @@ main(int argc, char *argv[])
       state_dir = argv[++i];
     } else if (!strcmp(argv[i], "--ipp-port") && i + 1 < argc) {
       ipp_port = atoi(argv[++i]);
+    } else if (!strcmp(argv[i], "--network-config") && i + 1 < argc) {
+      network_config = argv[++i];
     } else {
       usage(argv[0]);
       return 2;
@@ -500,37 +455,35 @@ main(int argc, char *argv[])
     usage(argv[0]);
     return 2;
   }
-
   if (mkdir(state_dir, 0755) != 0 && errno != EEXIST) {
     perror("mkdir state");
     return 1;
   }
+  if (!network_config) {
+    static char config_path[1024];
+    snprintf(config_path, sizeof(config_path), "%s/network-host.conf", state_dir);
+    network_config = config_path;
+  }
 
   pappl_system_t *system = papplSystemCreate(
-      PAPPL_SOPTIONS_WEB_INTERFACE | PAPPL_SOPTIONS_WEB_LOG,
-      "HP LaserJet 1020 Printer Application", ipp_port, NULL,
-      state_dir, NULL, PAPPL_LOGLEVEL_INFO, NULL, false);
+      PAPPL_SOPTIONS_NONE,
+      "HP LaserJet 1020 Printer Application", ipp_port, "_print,_universal",
+      state_dir, "-", PAPPL_LOGLEVEL_INFO, NULL, false);
   if (!system) {
     fprintf(stderr, "Unable to create PAPPL system\n");
     return 1;
   }
 
-  // PAPPL 1.4.10 localizes the footer string during HTML response completion.
-  // A NULL footer reaches the localization lookup as a NULL key and can crash
-  // requests when the client has selected a locale.
-  papplSystemSetFooterHTML(system, "HP LaserJet 1020 Printer Application");
-
-  // Replace PAPPL's direct socket transport with a lightweight device handle.
-  // The Rust backend owns the two-session HP 1020 RAW TCP firmware/job protocol.
+  // HP 1020 RAW transport needs two TCP sessions (ACL firmware, then ZjStream).
+  // Keep the transport inside this process rather than using a legacy CUPS backend.
   papplDeviceRemoveScheme("socket");
   papplDeviceAddScheme("socket", PAPPL_DEVTYPE_CUSTOM_NETWORK, NULL,
                        network_device_open, network_device_close,
                        network_device_read, network_device_write,
                        network_device_status, network_device_id);
 
-  // PAPPL does not start accepting IPP connections until listeners are added.
   if (!papplSystemAddListeners(system, "127.0.0.1")) {
-    fprintf(stderr, "Unable to add PAPPL network listeners\n");
+    fprintf(stderr, "Unable to add local-only PAPPL IPP listener\n");
     papplSystemDelete(system);
     return 1;
   }
@@ -543,12 +496,31 @@ main(int argc, char *argv[])
   };
   papplSystemSetPrinterDrivers(system, 1, &driver, NULL, NULL, driver_callback, NULL);
 
-  // Keep PAPPL in single-queue mode so the established /ipp/print resource
-  // remains stable. Provide a small setup page without enabling MULTI_QUEUE.
-  papplSystemAddResourceCallback(system, "/addprinter", "text/html", setup_page, system);
+  // Prefer the configured CM428 RAW TCP target. If no network target is
+  // configured, discover a directly attached HP LaserJet 1020 USB printer.
+  if (read_network_config(network_config, network_host, sizeof(network_host), &network_port)) {
+    char device_uri[1024];
+    httpAssembleURI(HTTP_URI_CODING_ALL, device_uri, sizeof(device_uri),
+                    "socket", NULL, network_host, network_port, "/");
+    if (!papplPrinterCreate(system, 0, "HP LaserJet 1020", "hp1020",
+                            "MFG:HP;MDL:LaserJet 1020 Plus;CMD:PJL,ACL;CLS:PRINTER;",
+                            device_uri)) {
+      fprintf(stderr, "HP1020: unable to create network printer queue: %s\n", strerror(errno));
+      papplDeviceList(PAPPL_DEVTYPE_USB, add_usb_device, system, NULL, NULL);
+    } else {
+      fprintf(stderr, "HP1020: network printer configured at %s:%u\n", network_host, network_port);
+    }
+  } else {
+    fprintf(stderr, "HP1020: no network target configured; searching for direct USB printer\n");
+    papplDeviceList(PAPPL_DEVTYPE_USB, add_usb_device, system, NULL, NULL);
+  }
 
-  // No printer target is baked into the package. The local PAPPL web interface
-  // lets the user add a discovered USB device or enter a network printer address.
+  if (!papplSystemFindPrinter(system, NULL, 0, NULL)) {
+    fprintf(stderr, "HP1020: no compatible printer found. Configure network-host.conf or connect a USB printer.\n");
+  }
+
+  // No web interface or setup page is enabled. macOS connects to the local
+  // IPP Everywhere endpoint through System Settings -> Printers & Scanners.
   papplSystemRun(system);
   papplSystemDelete(system);
   return 0;
