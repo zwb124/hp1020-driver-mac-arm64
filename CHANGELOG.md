@@ -1,29 +1,30 @@
 # Changelog
 
-## 0.4.2 - Side-by-side web-free IPP test build
+## 0.4.3 — planned engineering build
 
-- Uses a dedicated application directory, support directory, launchd label and local IPP port 8632 so the verified 0.3.8 installation on port 8631 remains untouched.
-- Retains the web-free IPP Everywhere setup and configurable RAW TCP / direct USB modes introduced in 0.4.1.
-- Requires physical CM428 and USB validation before merge or replacement of the stable installation.
+- Add a native SwiftUI macOS setup utility for configuring the CM428 IPv4 address and RAW TCP port.
+- Remove the build-time default printer IP and do not ship a preconfigured network target or CUPS queue.
+- Use a stable PAPPL device URI (hp1020://primary) and resolve the current protected host/port configuration for every print job.
+- Add an administrator-authorized helper that atomically saves the target, restarts the service, and creates/updates the local IPP Everywhere queue.
+- Preserve the local IPP queue URI when the physical printer address changes; no package reinstall is required.
+- Not yet hardware validated. 0.3.8 remains the last physically validated release.
 
-## 0.4.1 - Web-free local IPP configuration (superseded)
+## 0.3.8 — 2026-12-29
 
-- Disabled PAPPL's embedded web interface and removed the custom `/addprinter` page.
-- Added a local-only IPP Everywhere endpoint for setup through macOS System Settings.
-- Added a configurable RAW TCP/AppSocket target file and helper command.
-- Added direct USB device discovery as a fallback when network configuration is removed.
-- Added CI smoke checks for IPP printer attributes and confirmed the web setup route is not served.
-- This development build used the same install location as 0.3.8 and was superseded by the side-by-side 0.4.2 packaging.
+- Bumped the ARM64 Printer Application installer version to 0.3.8.
+- Built against PAPPL 1.4.10 on an Apple Silicon macOS runner.
+- CI validates the packaged application payload, dynamic library loading, service startup and local IPP smoke test.
+- Hardware validation: user confirmed that 0.3.8 physically printed successfully on an Apple Silicon Mac through a UGREEN CM428 to an HP LaserJet 1020 Plus (2026-12-29).
+- The legacy CUPS PPD/filter/backend driver remains a separate fallback and must not be removed as part of installing or upgrading the Printer Application.
 
-## 0.4.0 - Configurable network and USB transports (superseded)
+Installer: HP1020-Printer-Application-0.3.8-arm64.pkg
 
-- Added configurable network RAW TCP and local USB device support to the PAPPL Printer Application.
-- Added ARM64 PAPPL 1.4.10 build and package workflow.
-- Kept the local web setup interface for printer selection.
-- Fixed the post-setup browser redirect to return to the status page.
-- This build is superseded by the web-free 0.4.1 setup design.
+SHA-256:
 
-## 0.3.8 - Hardware-validated Printer Application
+    9fea6bb400ed6be8c9d93ae138b9d870262b39f3cfaf8d858693b3ac8249be70
 
-- ARM64 PAPPL Printer Application physically tested on an Apple Silicon Mac with HP LaserJet 1020 Plus via UGREEN CM428.
-- Retained as the known-working fallback until a later version passes hardware validation.
+GitHub Actions run: https://github.com/zwb124/hp1020-driver-mac-arm64/actions/runs/52444044514
+
+## 0.3.7 and earlier
+
+See the commit history and GitHub Actions artifacts for earlier development builds. Versions before 0.3.8 should be treated as development/test builds unless separately marked otherwise.

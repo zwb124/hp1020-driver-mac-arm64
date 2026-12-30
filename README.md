@@ -1,89 +1,68 @@
 # HP LaserJet 1020 / 1020 Plus — macOS ARM64 Printer Application
 
-Native Apple Silicon printing for HP LaserJet 1020 / 1020 Plus over a configurable RAW TCP/AppSocket print server or direct USB.
+A native Apple Silicon IPP Printer Application for HP LaserJet 1020 / 1020 Plus over a configurable RAW TCP print server such as the UGREEN CM428.
 
-## Project status
+## Release status
 
-- **Stable fallback:** Printer Application 0.3.8 has been physically tested on an Apple Silicon Mac with an HP LaserJet 1020 Plus connected through a UGREEN CM428.
-- **Current development build:** 0.4.2 changes the setup flow to a web-free, local IPP Everywhere service. It is not yet a replacement for the hardware-tested 0.3.8 package.
-- 0.4.2 replaces the previous HP1020 project installations using the canonical application path, launchd label and local IPP port 8631. Its preinstall cleanup removes previous PAPPL and legacy CUPS project components.
+- Hardware-validated foundation: version 0.3.8 physically printed on an Apple Silicon Mac through a UGREEN CM428 to an HP LaserJet 1020 Plus.
+- Current development target: 0.4.3 introduces a native macOS setup utility and a device address that is independent of the installer.
+- 0.4.3 is an engineering build until it passes CI and physical printer tests. Version 0.3.8 remains the last physically validated release.
 
-## 0.4.2 design
+## 0.4.3 setup model
 
-- PAPPL 1.4.10 provides the local IPP Everywhere endpoint.
-- The embedded web interface and custom `/addprinter` setup page are disabled.
-- The service listens on `127.0.0.1:8631`; it is intended for printing from this Mac, not sharing the queue to the LAN.
-- The network target defaults to the previously tested CM428 RAW TCP address, port 9100. It can be changed with the bundled command-line helper.
-- If network configuration is removed, the app searches for a directly attached HP LaserJet 1020 USB printer.
-- The Rust engine continues to handle monochrome raster conversion, JBIG1, ZjStream framing and HP ACL firmware transfer.
-- The installer removes legacy HP1020 PPD/filter/backend files and queues as part of the requested clean replacement.
+The installer contains no printer IP address and creates no printer queue.
 
-## Add the printer in macOS
+1. Install HP1020-Printer-Application-0.4.3-arm64.pkg.
+2. Open Applications → HP1020 Printer Utility.
+3. Enter the CM428 IPv4 address and RAW TCP port (normally 9100).
+4. Click Test Connection.
+5. Click Save and Add to macOS, then approve the macOS administrator prompt.
+6. The utility writes the device target, restarts the local Printer Application, and creates or updates the driverless IPP queue.
+7. Print using HP LaserJet 1020 Plus in System Settings or any macOS print dialog.
 
-After installing 0.4.2:
+The system queue points to the stable local URI ipp://127.0.0.1:8631/ipp/print. The Printer Application uses the current target from its protected configuration file for each print job. Changing the CM428 address therefore does not change the macOS queue URI and does not require reinstalling the package.
 
-1. Open **System Settings → Printers & Scanners → Add Printer**.
-2. Select the **IP** tab.
-3. Address: `127.0.0.1:8631`
-4. Protocol: **IPP**
-5. Queue: `ipp/print`
-6. Use the driverless / AirPrint option offered by macOS.
+## Changing the printer address
 
-No browser-based setup page is required. The IPP service is local to this Mac.
+Open HP1020 Printer Utility, enter the new address, test it, and save. The utility requests administrator authorization, atomically updates the configuration, restarts the service, and ensures the macOS queue points to the local IPP endpoint.
 
-To change the physical network printer target:
-
-```sh
-sudo /Library/Printers/HP1020Printer/bin/configure-network-printer HOST [PORT]
-```
-
-Default port is `9100`. To switch to direct USB discovery:
-
-```sh
-sudo /Library/Printers/HP1020Printer/bin/configure-network-printer usb
-```
-
-Connect the USB printer before restarting the service. The network configuration takes priority whenever `network-host.conf` exists.
+The package never writes a sample or default CM428 IP into the installed configuration. A fresh install starts without a network printer queue until the user configures one.
 
 ## Architecture
 
-```text
-macOS System Settings / print dialog
-          |
-          | IPP Everywhere (127.0.0.1:8631)
-          v
-HP1020 Printer Application (PAPPL, ARM64)
-          |
-          | PWG Raster / Apple Raster
-          v
-Rust HP 1020 engine
-  - monochrome raster conversion
-  - JBIG1 encoding
-  - ZjStream framing
-  - ACL firmware transfer
-          |
-          +---- RAW TCP / AppSocket :9100 ---- CM428 ---- HP 1020
-          |
-          +---- USB device access ----------------------- HP 1020
-```
+    HP1020 Printer Utility (SwiftUI)
+           | administrator-authorized local helper
+           v
+    root-owned device config + launchd restart
+           |
+    macOS CUPS queue (IPP Everywhere, localhost:8631)
+           |
+    HP1020 Printer Application (PAPPL 1.4.10)
+           |
+    Rust raster / JBIG1 / ZjStream engine + Apple ACL transfer
+           |
+    RAW TCP / AppSocket to configured CM428 address:9100
+           |
+    HP LaserJet 1020 / 1020 Plus
+
+The printer device URI inside PAPPL is stable (hp1020://primary). The physical host and port are read from the root-owned configuration for each job. The setup utility uses a local administrator authorization prompt; it does not expose a network configuration web page.
 
 ## Build and compatibility
 
-The installer is built on a native Apple Silicon macOS GitHub Actions runner. End users do not need Xcode, Homebrew, Rust or PAPPL installed. The development package is not Developer ID signed/notarized; macOS may require explicit approval before installation.
+The ARM64 package is built on a native Apple Silicon macOS GitHub Actions runner. End users do not need Xcode, Homebrew, Rust, PAPPL, or a compiler installed.
 
-Tested host platform: macOS 27.3.1 (build 26C91), Apple Silicon, CUPS 2.3.4. Future macOS compatibility still requires physical verification.
+The engineering package is ad-hoc signed, not Developer ID signed/notarized. macOS may require explicit user approval. Future macOS compatibility requires testing on each target release; legacy PPD/filter support is not assumed.
 
 ## Diagnostics
 
-```sh
-sudo launchctl print system/com.zwb124.hp1020-printer-app
-nc -vz 127.0.0.1 8631
-```
+    sudo launchctl print system/com.zwb124.hp1020-printer-app
+    lpstat -t
+    nc -vz 127.0.0.1 8631
 
-Application log: `/var/log/hp1020-printer-app.log`.
+Service log: /var/log/hp1020-printer-app.log.
 
 ## Rollback
 
-The 0.4.2 installer intentionally removes previous HP1020 project installations, including the 0.3.8 PAPPL runtime and legacy CUPS driver files. There is no side-by-side rollback after installation. See [the Chinese install guide](docs/INSTALL-zh-CN.md) and [troubleshooting guide](docs/TROUBLESHOOTING-zh-CN.md).
+0.4.3 is not a replacement for the hardware-tested 0.3.8 until the new installer and address-change flow pass physical testing. Keep the prior installer available during evaluation.
 
 Independent community project; not affiliated with HP Inc.

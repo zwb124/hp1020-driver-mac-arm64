@@ -32,6 +32,8 @@ typedef struct {
 } job_context_t;
 
 static char g_acl_path[1024];
+static char g_network_config_path[1024];
+static bool read_network_config(const char *path, char *host, size_t host_size, uint16_t *port);
 
 static bool
 network_device_open(pappl_device_t *device, const char *uri, const char *name)
@@ -262,11 +264,21 @@ raster_end_job(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t *de
 
   if (!device_uri || !*device_uri) {
     status = -30;
+  } else if (!strncmp(device_uri, "hp1020://", 9)) {
+    char host[256];
+    uint16_t port = 9100;
+    if (!g_network_config_path[0] ||
+        !read_network_config(g_network_config_path, host, sizeof(host), &port)) {
+      status = -31;
+      papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "HP 1020 network target is not configured or is invalid");
+    } else {
+      status = hp1020_send_job(host, port, g_acl_path, bytes, length);
+    }
   } else if (!strncmp(device_uri, "socket://", 9)) {
     char host[256];
     uint16_t port = 9100;
     if (!parse_socket_uri(device_uri, host, sizeof(host), &port)) {
-      status = -31;
+      status = -32;
     } else {
       status = hp1020_send_job(host, port, g_acl_path, bytes, length);
     }
@@ -460,10 +472,12 @@ main(int argc, char *argv[])
     return 1;
   }
   if (!network_config) {
-    static char config_path[1024];
-    snprintf(config_path, sizeof(config_path), "%s/network-host.conf", state_dir);
-    network_config = config_path;
+    snprintf(g_network_config_path, sizeof(g_network_config_path),
+             "%s/network-host.conf", state_dir);
+  } else {
+    snprintf(g_network_config_path, sizeof(g_network_config_path), "%s", network_config);
   }
+  network_config = g_network_config_path;
 
   pappl_system_t *system = papplSystemCreate(
       PAPPL_SOPTIONS_NONE,
@@ -476,8 +490,7 @@ main(int argc, char *argv[])
 
   // HP 1020 RAW transport needs two TCP sessions (ACL firmware, then ZjStream).
   // Keep the transport inside this process rather than using a legacy CUPS backend.
-  papplDeviceRemoveScheme("socket");
-  papplDeviceAddScheme("socket", PAPPL_DEVTYPE_CUSTOM_NETWORK, NULL,
+  papplDeviceAddScheme("hp1020", PAPPL_DEVTYPE_CUSTOM_NETWORK, NULL,
                        network_device_open, network_device_close,
                        network_device_read, network_device_write,
                        network_device_status, network_device_id);
@@ -499,24 +512,24 @@ main(int argc, char *argv[])
   // Prefer the configured CM428 RAW TCP target. If no network target is
   // configured, discover a directly attached HP LaserJet 1020 USB printer.
   if (read_network_config(network_config, network_host, sizeof(network_host), &network_port)) {
-    char device_uri[1024];
-    httpAssembleURI(HTTP_URI_CODING_ALL, device_uri, sizeof(device_uri),
-                    "socket", NULL, network_host, network_port, "/");
-    if (!papplPrinterCreate(system, 0, "HP LaserJet 1020", "hp1020",
+    // The URI remains stable when the physical printer IP changes. Resolve
+    // the current host and port from the protected config for every print job.
+    const char *device_uri = "hp1020://primary";
+    if (!papplSystemFindPrinter(system, NULL, 0, NULL) &&
+        !papplPrinterCreate(system, 0, "HP LaserJet 1020 Plus", "hp1020",
                             "MFG:HP;MDL:LaserJet 1020 Plus;CMD:PJL,ACL;CLS:PRINTER;",
                             device_uri)) {
       fprintf(stderr, "HP1020: unable to create network printer queue: %s\n", strerror(errno));
-      papplDeviceList(PAPPL_DEVTYPE_USB, add_usb_device, system, NULL, NULL);
     } else {
-      fprintf(stderr, "HP1020: network printer configured at %s:%u\n", network_host, network_port);
+      fprintf(stderr, "HP1020: network target configured at %s:%u\n", network_host, network_port);
     }
   } else {
-    fprintf(stderr, "HP1020: no network target configured; searching for direct USB printer\n");
+    fprintf(stderr, "HP1020: no network target configured; no network queue will be created.\n");
     papplDeviceList(PAPPL_DEVTYPE_USB, add_usb_device, system, NULL, NULL);
   }
 
   if (!papplSystemFindPrinter(system, NULL, 0, NULL)) {
-    fprintf(stderr, "HP1020: no compatible printer found. Configure network-host.conf or connect a USB printer.\n");
+    fprintf(stderr, "HP1020: no printer configured. Open HP1020 Printer Utility to add the network printer.\n");
   }
 
   // No web interface or setup page is enabled. macOS connects to the local

@@ -1,94 +1,51 @@
-# HP1020 Printer Application 0.4.2：安装与使用（macOS ARM64）
+# HP1020 Printer Application 0.4.3：安装与使用
 
-对应测试安装包：`HP1020-Printer-Application-0.4.2-arm64.pkg`。
+## 设计原则
 
-> 0.4.2 是取消网页配置后的开发测试版。0.3.8 已在真实 HP LaserJet 1020 Plus + UGREEN CM428 环境中通过物理打印测试。0.4.2 使用统一正式目录、后台服务和 8631 端口。安装前会自动清理此前 HP1020 项目的 PAPPL 版本、传统 CUPS 驱动、队列、服务、配置和日志；不保留旧版回退环境。
+安装包不包含任何打印机 IP 地址，也不会预先创建打印机队列。打印机地址由用户在安装完成后通过原生 macOS 配置工具填写。更换 CM428 地址时不需要重新安装。
 
-## 1. 安装
+## 安装
 
-1. 下载并打开 `HP1020-Printer-Application-0.4.2-arm64.pkg`。
-2. 按 macOS 安装器提示完成安装。
-3. 安装包目前未使用 Developer ID 签名/公证。如果系统拦截，请先确认安装包来自项目仓库，再按 macOS 的安全提示允许安装。
-4. 安装程序会部署 ARM64 Printer Application、PAPPL 运行库、USB 运行库、HP 1020 ACL 固件和 launchd 后台服务。
-5. 检查后台服务：
+1. 安装 HP1020-Printer-Application-0.4.3-arm64.pkg。
+2. 打开「应用程序 → HP1020 Printer Utility」。
+3. 输入 CM428 的 IPv4 地址，端口通常为 9100。
+4. 点击「测试连接」。
+5. 测试成功后点击「保存并添加到 macOS」。
+6. 在 macOS 管理员授权窗口中确认。
+7. 完成后，在「系统设置 → 打印机与扫描仪」中可以看到 HP LaserJet 1020 Plus。
 
-```sh
-sudo launchctl print system/com.zwb124.hp1020-printer-app
-```
+首次安装时，系统不会出现预先写死地址的打印机队列；必须先完成配置工具中的添加操作。
 
-**不需要打开浏览器，不需要访问任何网页。** 后台服务只在本机 `127.0.0.1:8631` 提供 IPP 打印接口。
+## 修改打印机 IP
 
-## 2. 在 macOS 系统设置中添加打印机
+例如 CM428 从 10.164.16.91 改为 192.168.1.100：
 
-1. 打开 **系统设置 → 打印机与扫描仪**。
-2. 点击 **添加打印机、扫描仪或传真机**（加号）。
-3. 选择顶部的 **IP** 标签页。
-4. 按以下信息填写：
+1. 打开 HP1020 Printer Utility。
+2. 修改 IP 地址。
+3. 点击「测试连接」。
+4. 点击「保存并添加到 macOS」并授权。
 
-| 项目 | 填写内容 |
-|---|---|
-| 地址 | `127.0.0.1:8631` |
-| 协议 | **IPP** |
-| 队列 | `ipp/print` |
-| 名称 | HP LaserJet 1020 |
-| 使用 | 选择 macOS 提供的 **AirPrint / 驱动程序**选项 |
+工具会更新受保护的配置文件、重启打印服务，并确认 macOS 队列仍然指向本机 IPP 服务。原有 macOS 队列名称和本地 IPP 地址保持不变，不需要删除队列或重新安装。
 
-5. 点击添加，之后在打印对话框中选择刚添加的 HP LaserJet 1020。
+## 工作原理
 
-如果 macOS 的 IPP 选项没有自动识别，请先检查后台服务是否运行，以及端口是否监听：
+- macOS 队列固定连接 ipp://127.0.0.1:8631/ipp/print。
+- PAPPL 内部设备标识固定为 hp1020://primary。
+- 实际 CM428 地址保存在 /Library/Application Support/HP1020Printer/network-host.conf。
+- 每次打印任务开始发送时，打印应用重新读取当前目标地址。
+- 地址配置由 root 权限 helper 原子更新；普通用户不能直接修改系统配置文件。
 
-```sh
-nc -vz 127.0.0.1 8631
-```
+## 故障诊断
 
-注意：这个 IPP 地址是本机后台应用的地址，不是 CM428 的物理地址。macOS 把打印任务交给本机应用，再由应用转发给 HP 1020。
+    sudo launchctl print system/com.zwb124.hp1020-printer-app
+    lpstat -t
+    nc -vz 127.0.0.1 8631
+    tail -n 200 /var/log/hp1020-printer-app.log
 
-## 3. 网络打印服务器配置
+如果连接测试失败，先检查 CM428 IP、RAW TCP 9100 端口、电源及网络。若配置成功但没有实际出纸，保留服务日志和 lpstat -t 输出。
 
-当前安装包默认使用之前测试过的 CM428 RAW TCP 地址 `10.164.16.91:9100`。如果你的打印服务器地址发生变化，执行：
+## 兼容性与状态
 
-```sh
-sudo /Library/Printers/HP1020Printer/bin/configure-network-printer 10.164.16.91 9100
-```
+此版本以 macOS 13 及以上为应用部署目标，并针对 Apple Silicon 构建。当前工程包为 ad-hoc 签名，尚未进行 Developer ID 公证。未来 macOS 兼容性需要逐版本验证。
 
-把命令中的 IP 换成实际打印服务器 IP 即可。端口默认是 9100，可以省略：
-
-```sh
-sudo /Library/Printers/HP1020Printer/bin/configure-network-printer 192.168.1.100
-```
-
-脚本会更新配置并重启后台服务，不需要重新安装，也不需要网页配置。
-
-## 4. 切换为 USB 直连
-
-如果希望 HP 1020 直接通过 USB 连接 Mac：
-
-1. 先把 USB 线连接到 Mac。
-2. 执行：
-
-```sh
-sudo /Library/Printers/HP1020Printer/bin/configure-network-printer usb
-```
-
-3. 后台服务会清除网络目标配置，并在启动时通过 PAPPL/libusb 搜索 HP LaserJet 1020 USB 设备。
-4. 回到系统设置，添加本机 IPP 打印机（如果此前已添加，无需重复添加）。
-
-当前设计是**网络配置优先**：只要 `network-host.conf` 存在，就使用网络打印服务器；删除该配置后才尝试 USB 自动发现。
-
-## 5. 打印验证
-
-建议先打印一页 PDF 测试页，再打印多页文档。只有纸张实际输出才算通过；队列显示已接受或空闲并不等于物理打印成功。
-
-检查日志：
-
-- 应用日志：`/var/log/hp1020-printer-app.log`
-- 安装日志：`/var/log/hp1020-printer-app-install.log`
-- LaunchDaemon：`/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist`
-
-## 6. 升级与回滚
-
-0.4.2 是清洁替换安装：安装器会清除旧版应用、旧版队列以及传统 CUPS PPD/filter/backend。请确认不再需要旧版后再安装。
-
-## 7. 完整卸载
-
-安装程序会在部署新文件之前自动执行完整清理：停止旧服务、删除旧队列、移除旧 PAPPL 目录和配置、清除旧日志及匹配的安装收据，并清理此前 HP1020 传统 CUPS 驱动文件。该过程不可回滚；安装前请确认不再需要旧版。
+0.4.3 在完成 CI 和真实打印测试前属于工程测试版本。0.3.8 仍是此前已由用户通过 CM428 实际出纸验证的版本。

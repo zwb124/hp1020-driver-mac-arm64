@@ -12,9 +12,7 @@ SCRIPTS="$ROOT/packaging/pkg-scripts"
 PAPPL_STAGE="$ROOT/.build/pappl-1.4.10/stage"
 
 : "${HP1020_IPP_PORT:=8631}"
-: "${HP1020_VERSION:=0.4.2}"
-: "${HP1020_NETWORK_HOST:=10.164.16.91}"
-: "${HP1020_NETWORK_PORT:=9100}"
+: "${HP1020_VERSION:=0.4.3}"
 
 if [[ ! -x "$ROOT/.build/bin/hp1020-printer-app" ]]; then
   echo "Missing compiled Printer Application binary." >&2
@@ -25,36 +23,60 @@ mkdir -p "$BIN" "$LIB" "$APPROOT/firmware" "$APPROOT" "$PKGROOT/Library/LaunchDa
 cat > "$BIN/configure-network-printer" <<'CONFIG'
 #!/bin/bash
 set -euo pipefail
-if [[ "$#" -lt 1 || "$#" -gt 2 ]]; then
-  echo "Usage: sudo $0 HOST [PORT]" >&2
-  echo "Use 'usb' to switch to direct USB discovery." >&2
+if [[ "$#" -ne 2 ]]; then
+  echo "Usage: configure-network-printer HOST PORT" >&2
   exit 2
 fi
-CONFIG_FILE="/Library/Application Support/HP1020Printer/network-host.conf"
-if [[ "$1" == "usb" ]]; then
-  /bin/rm -f "$CONFIG_FILE"
-else
-  HOST="$1"
-  PORT="${2:-9100}"
-  case "$PORT" in *[!0-9]*|'') echo "Invalid port" >&2; exit 2;; esac
-  [[ "$PORT" -ge 1 && "$PORT" -le 65535 ]] || { echo "Invalid port" >&2; exit 2; }
-  [[ "$HOST" != *[!a-zA-Z0-9.-]* && -n "$HOST" ]] || { echo "Invalid host" >&2; exit 2; }
-  /usr/bin/install -d -o root -g wheel -m 0755 "$(dirname "$CONFIG_FILE")"
-  printf '%s:%s\n' "$HOST" "$PORT" > "$CONFIG_FILE"
-  /usr/sbin/chown root:wheel "$CONFIG_FILE"
-  /bin/chmod 0644 "$CONFIG_FILE"
+HOST="$1"
+PORT="$2"
+[[ "$HOST" =~ ^[A-Za-z0-9.-]{1,253}$ ]] || { echo "Invalid IPv4 address or hostname." >&2; exit 2; }
+[[ "$PORT" =~ ^[0-9]{1,5}$ ]] || { echo "Invalid TCP port." >&2; exit 2; }
+PORT=$((10#$PORT))
+(( PORT >= 1 && PORT <= 65535 )) || { echo "Invalid TCP port." >&2; exit 2; }
+CONFIG_DIR="/Library/Application Support/HP1020Printer"
+CONFIG_FILE="$CONFIG_DIR/network-host.conf"
+LABEL="com.zwb124.hp1020-printer-app"
+PLIST="/Library/LaunchDaemons/$LABEL.plist"
+QUEUE="HP1020_Printer"
+IPP_URI="ipp://127.0.0.1:8631/ipp/print"
+/usr/bin/install -d -o root -g wheel -m 0755 "$CONFIG_DIR"
+TMP_FILE="$(/usr/bin/mktemp "$CONFIG_DIR/.network-host.XXXXXX")"
+trap '/bin/rm -f "$TMP_FILE"' EXIT
+printf '%s:%s\n' "$HOST" "$PORT" > "$TMP_FILE"
+/usr/sbin/chown root:wheel "$TMP_FILE"
+/bin/chmod 0600 "$TMP_FILE"
+/bin/mv -f "$TMP_FILE" "$CONFIG_FILE"
+/usr/bin/touch "$CONFIG_DIR/config-v1"
+/bin/launchctl print "system/$LABEL" >/dev/null 2>&1 || /bin/launchctl bootstrap system "$PLIST"
+/bin/launchctl kickstart -k "system/$LABEL"
+ADDED=0
+for _ in $(/usr/bin/seq 1 45); do
+  if /usr/sbin/lpadmin -p "$QUEUE" -E -v "$IPP_URI" -m everywhere -D "HP LaserJet 1020 Plus" -o printer-is-shared=false >/dev/null 2>&1; then
+    ADDED=1
+    break
+  fi
+  /bin/sleep 1
+done
+if [[ "$ADDED" -ne 1 ]]; then
+  echo "The local IPP printer did not become available. Check launchd and /var/log/hp1020-printer-app.log." >&2
+  exit 1
 fi
-/usr/bin/launchctl kickstart -k system/com.zwb124.hp1020-printer-app
-echo "HP1020 printer target updated. Add ipp://127.0.0.1:${HP1020_IPP_PORT:-8631}/ipp/print in macOS Printers & Scanners."
+/usr/sbin/lpadmin -p "$QUEUE" -E
+echo "HP LaserJet 1020 Plus added. Target: $HOST:$PORT"
+echo "The macOS queue uses the local IPP service; change the target later in HP1020 Printer Utility."
 CONFIG
 chmod 0755 "$BIN/configure-network-printer"
 bash -n "$BIN/configure-network-printer"
 mkdir -p "$PKGROOT/Library/Application Support/HP1020Printer"
-if [[ -n "$HP1020_NETWORK_HOST" ]]; then
-  printf '%s:%s\n' "$HP1020_NETWORK_HOST" "$HP1020_NETWORK_PORT" > "$PKGROOT/Library/Application Support/HP1020Printer/network-host.conf"
-  chmod 0644 "$PKGROOT/Library/Application Support/HP1020Printer/network-host.conf"
-fi
+# No printer address is embedded in the installer.
 install -m 0755 "$ROOT/.build/bin/hp1020-printer-app" "$BIN/hp1020-printer-app"
+
+UTILITY="$ROOT/.build/HP1020 Printer Utility.app"
+[[ -x "$UTILITY/Contents/MacOS/HP1020PrinterUtility" ]] || { echo "Missing built setup utility." >&2; exit 2; }
+mkdir -p "$PKGROOT/Applications"
+ditto "$UTILITY" "$PKGROOT/Applications/HP1020 Printer Utility.app"
+codesign --verify --deep --strict "$PKGROOT/Applications/HP1020 Printer Utility.app"
+! grep -R "10.164.16.91" "$PKGROOT"
 
 # Bundle the exact ACL firmware as a package payload; never source it from the target Mac.
 FW_REPO="$ROOT/.build/hp1020-firmware-source"
@@ -106,61 +128,36 @@ cat > "$SCRIPTS/postinstall" <<'POST'
 #!/bin/bash
 set -euo pipefail
 APPROOT="/Library/Printers/HP1020Printer"
-ACL_DST="$APPROOT/firmware/hp1020.acl"
+ACL="$APPROOT/firmware/hp1020.acl"
 LABEL="com.zwb124.hp1020-printer-app"
-PLIST="/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist"
-QUEUE="HP1020_Printer_Application"
+PLIST="/Library/LaunchDaemons/$LABEL.plist"
 IPP_PORT=8631
-LPADMIN_LOG="/var/log/hp1020-printer-app-install.log"
-
-# Third-party dylibs and ACL firmware are payload files, not host prerequisites.
-if [ ! -s "$ACL_DST" ]; then
-  echo "ERROR: bundled HP 1020 ACL firmware is missing: $ACL_DST" >&2
+if [ ! -s "$ACL" ] || [ ! -s "$APPROOT/lib/libpappl.1.dylib" ]; then
+  echo "ERROR: HP1020 runtime payload is incomplete." >&2
   exit 1
 fi
-if [ ! -s "$APPROOT/lib/libpappl.1.dylib" ]; then
-  echo "ERROR: bundled PAPPL runtime library is missing." >&2
-  ls -la "$APPROOT/lib" >&2 || true
-  exit 1
-fi
-
 chown -R root:wheel "$APPROOT"
 chmod 0755 "$APPROOT/bin/hp1020-printer-app"
-chmod 0644 "$ACL_DST"
-/usr/bin/codesign --verify --deep --strict --verbose=2 "$APPROOT/bin/hp1020-printer-app"
+/usr/bin/codesign --verify --deep --strict "$APPROOT/bin/hp1020-printer-app"
 for dylib in "$APPROOT"/lib/*.dylib; do
   [ -f "$dylib" ] || continue
-  /usr/bin/codesign --verify --strict --verbose=2 "$dylib"
+  /usr/bin/codesign --verify --strict "$dylib"
 done
-
-launchctl bootout system "$PLIST" >/dev/null 2>&1 || true
-launchctl bootstrap system "$PLIST"
-launchctl kickstart -k "system/$LABEL"
-
-: > "$LPADMIN_LOG"
+/bin/launchctl bootstrap system "$PLIST"
+/bin/launchctl kickstart -k "system/$LABEL"
 READY=0
-i=0
-while [ "$i" -lt 60 ]; do
+for _ in $(/usr/bin/seq 1 60); do
   if /usr/bin/nc -z -w 1 127.0.0.1 "$IPP_PORT" >/dev/null 2>&1; then READY=1; break; fi
-  if ! launchctl print "system/$LABEL" >/dev/null 2>&1; then break; fi
-  i=$((i + 1))
-  sleep 1
+  /bin/sleep 1
 done
 if [ "$READY" -ne 1 ]; then
   echo "ERROR: HP1020 Printer Application did not open 127.0.0.1:$IPP_PORT." >&2
-  launchctl print "system/$LABEL" >&2 || true
+  /bin/launchctl print "system/$LABEL" >&2 || true
   /usr/bin/tail -100 /var/log/hp1020-printer-app.log >&2 || true
   exit 1
 fi
-
-# The preinstall cleanup has removed the old CUPS queues. The new service
-# exposes an IPP Everywhere endpoint; no browser-based setup is required.
-if [ -s "/Library/Application Support/HP1020Printer/network-host.conf" ]; then
-  echo "HP1020 network target: $(cat "/Library/Application Support/HP1020Printer/network-host.conf")" >>"$LPADMIN_LOG"
-else
-  echo "HP1020 is configured for automatic direct-USB discovery." >>"$LPADMIN_LOG"
-fi
-echo "Add in System Settings > Printers & Scanners > Add Printer > IP: address 127.0.0.1:$IPP_PORT, protocol IPP, queue ipp/print." >>"$LPADMIN_LOG"
+echo "HP1020 Printer Application installed. No physical printer address or queue has been configured."
+echo "Open /Applications/HP1020 Printer Utility.app to test and add the printer."
 exit 0
 POST
 chmod 0755 "$SCRIPTS/postinstall"
@@ -168,8 +165,16 @@ chmod 0755 "$SCRIPTS/postinstall"
 cat > "$SCRIPTS/preinstall" <<'PRE'
 #!/bin/bash
 set -euo pipefail
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-/bin/bash "$SCRIPT_DIR/uninstall-all.sh"
+CONFIG_DIR="/Library/Application Support/HP1020Printer"
+PLIST="/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist"
+if [ -f "$CONFIG_DIR/config-v1" ]; then
+  # Normal upgrade: preserve the user's target, PAPPL state, and CUPS queue.
+  /bin/launchctl bootout system "$PLIST" >/dev/null 2>&1 || true
+else
+  # One-time migration from older builds whose installer embedded a default IP.
+  SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+  /bin/bash "$SCRIPT_DIR/uninstall-all.sh"
+fi
 PRE
 chmod 0755 "$SCRIPTS/preinstall"
 
@@ -266,7 +271,8 @@ PAYLOAD_LIST="$(pkgutil --payload-files "$ROOT/.build/HP1020-Printer-Application
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/firmware/hp1020.acl'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/lib/libpappl.1.dylib'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/bin/configure-network-printer'
-printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Application Support/HP1020Printer/network-host.conf'
+printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Applications/HP1020 Printer Utility.app/Contents/MacOS/HP1020PrinterUtility'
+! printf '%s\n' "$PAYLOAD_LIST" | grep -q 'network-host.conf'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist'
 echo "$PAYLOAD_LIST" | grep 'HP1020Printer' | sort
 

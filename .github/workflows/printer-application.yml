@@ -3,7 +3,7 @@ name: Printer Application ARM64 build
 
 on:
   push:
-    branches: [main, "feature/0.4.0-network-usb-config"]
+    branches: [main, "feature/0.4.0-network-usb-config", "feature/0.4.3-native-config-app"]
     paths:
       - ".github/workflows/printer-application.yml"
       - "packaging/**"
@@ -24,7 +24,7 @@ concurrency:
 jobs:
   pappl-framework:
     env:
-      HP1020_VERSION: 0.4.2
+      HP1020_VERSION: 0.4.3
     name: Build PAPPL 1.4.10 on Apple Silicon
     runs-on: macos-26
     timeout-minutes: 45
@@ -66,6 +66,28 @@ jobs:
           file .build/bin/hp1020-printer-app
           lipo -archs .build/bin/hp1020-printer-app | grep -q arm64
 
+      - name: Smoke-test fresh install with no configured printer
+        run: |
+          set -euxo pipefail
+          mkdir -p .build/unconfigured-state .build/unconfigured-home .build/ipp-smoke
+          printf '20050309' > .build/ipp-smoke/hp1020.acl
+          .build/bin/hp1020-printer-app \
+            --acl "$PWD/.build/ipp-smoke/hp1020.acl" \
+            --state "$PWD/.build/unconfigured-state" \
+            --network-config "$PWD/.build/no-such-network-config" \
+            --ipp-port 8630 > .build/unconfigured-home/app.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true; wait "$APP_PID" 2>/dev/null || true' EXIT
+          READY=0
+          for i in $(seq 1 30); do
+            if nc -z 127.0.0.1 8630; then READY=1; break; fi
+            if ! kill -0 "$APP_PID" 2>/dev/null; then cat .build/unconfigured-home/app.log; exit 1; fi
+            sleep 1
+          done
+          test "$READY" = 1
+          grep -q "no network target configured; no network queue will be created" .build/unconfigured-home/app.log
+          grep -q "no printer configured" .build/unconfigured-home/app.log
+
       - name: Smoke-test local IPP-only service
         run: |
           set -euxo pipefail
@@ -89,11 +111,26 @@ jobs:
           ipptool -tv ipp://127.0.0.1:8631/ipp/print "$IPP_TEST" | tee .build/ipp-smoke/ipp-attributes.txt
           grep -q "successful-ok" .build/ipp-smoke/ipp-attributes.txt
 
+      - name: Build native SwiftUI setup utility
+        run: |
+          set -euxo pipefail
+          APP=".build/HP1020 Printer Utility.app"
+          mkdir -p "$APP/Contents/MacOS"
+          xcrun swiftc -swift-version 5 -target arm64-apple-macosx13.0 \
+            -framework SwiftUI -framework Network \
+            packaging/HP1020PrinterUtility.swift \
+            -o "$APP/Contents/MacOS/HP1020PrinterUtility"
+          cp packaging/HP1020PrinterUtility-Info.plist "$APP/Contents/Info.plist"
+          codesign --force --sign - --timestamp=none "$APP"
+          codesign --verify --deep --strict "$APP"
+          file "$APP/Contents/MacOS/HP1020PrinterUtility"
+          lipo -archs "$APP/Contents/MacOS/HP1020PrinterUtility" | grep -q arm64
+
       - name: Build macOS ARM64 installer package
         run: |
           set -euxo pipefail
           bash packaging/build-installer-ci.sh
-          PKG=".build/HP1020-Printer-Application-0.4.2-arm64.pkg"
+          PKG=".build/HP1020-Printer-Application-0.4.3-arm64.pkg"
           pkgutil --check-signature "$PKG" || true
           EXPANDED="$PWD/.build/package-expanded"
           rm -rf "$EXPANDED"
@@ -101,6 +138,7 @@ jobs:
           test -x "$EXPANDED/Scripts/preinstall"
           test -x "$EXPANDED/Scripts/postinstall"
           test -x "$EXPANDED/Scripts/uninstall-all.sh"
+          test -x ".build/HP1020 Printer Utility.app/Contents/MacOS/HP1020PrinterUtility"
           ls -l "$EXPANDED/Scripts"
           shasum -a 256 "$PKG"
 
@@ -131,7 +169,7 @@ jobs:
       - name: Extract and launch the final installer payload
         run: |
           set -euxo pipefail
-          PKG=".build/HP1020-Printer-Application-0.4.2-arm64.pkg"
+          PKG=".build/HP1020-Printer-Application-0.4.3-arm64.pkg"
           XAR_ROOT="$PWD/.build/pkg-xar"
           EXTRACT_ROOT="$PWD/.build/pkg-extracted"
           mkdir -p "$XAR_ROOT" "$EXTRACT_ROOT"
@@ -171,11 +209,11 @@ jobs:
       - name: Upload framework build for subsequent app packaging
         uses: actions/upload-artifact@v4
         with:
-          name: hp1020-printer-app-0.4.2-macos-arm64
+          name: hp1020-printer-app-0.4.3-macos-arm64
           path: |
             .build/pappl-1.4.10/stage/**
             .build/pappl-1.4.10/build-manifest.txt
             .build/bin/hp1020-printer-app
-            .build/HP1020-Printer-Application-0.4.2-arm64.pkg
+            .build/HP1020-Printer-Application-0.4.3-arm64.pkg
           if-no-files-found: error
           retention-days: 14
