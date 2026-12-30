@@ -1,105 +1,101 @@
-# HP1020 Printer Application 0.4.0：安装与使用（macOS ARM64）
+# HP1020 Printer Application 0.4.1：安装与使用（macOS ARM64）
 
-对应安装包：`HP1020-Printer-Application-0.4.0-arm64.pkg`。
+对应测试安装包：`HP1020-Printer-Application-0.4.1-arm64.pkg`。
 
-## 1. 版本与适用范围
+> 0.4.1 是取消网页配置后的开发测试版。0.3.8 已在真实 HP LaserJet 1020 Plus + UGREEN CM428 网络打印服务器环境中通过物理打印测试，请保留旧安装包和旧队列作为回退方案。
 
-- Apple Silicon（M 系列）Mac。
-- HP LaserJet 1020 / 1020 Plus。
-- 网络连接：RAW TCP / AppSocket，用户自行填写 IP 地址或主机名，默认端口 9100。
-- 本地连接：USB，PAPPL 使用随安装包提供的 libusb 运行库发现和访问设备。
-- 0.3.8 是已经在真实 HP 1020 Plus + UGREEN CM428 环境中验证成功的稳定版本；0.4.0 是新增网络配置和 USB 支持的测试版本。不要删除 0.3.8 的备份文件或回滚能力。
+## 1. 安装
 
-## 2. 安装
-
-1. 下载并打开 `HP1020-Printer-Application-0.4.0-arm64.pkg`。
+1. 下载并打开 `HP1020-Printer-Application-0.4.1-arm64.pkg`。
 2. 按 macOS 安装器提示完成安装。
-3. 安装包未使用 Developer ID 签名/公证。如果 macOS 阻止打开，请确认安装包来自项目仓库，再按系统提示允许本次安装。
-4. 安装程序会部署 ARM64 应用、PAPPL、libusb、HP 1020 ACL 固件和 launchd 服务。
-5. 检查服务：
+3. 安装包目前未使用 Developer ID 签名/公证。如果系统拦截，请先确认安装包来自项目仓库，再按 macOS 的安全提示允许安装。
+4. 安装程序会部署 ARM64 Printer Application、PAPPL 运行库、USB 运行库、HP 1020 ACL 固件和 launchd 后台服务。
+5. 检查后台服务：
 
 ```sh
 sudo launchctl print system/com.zwb124.hp1020-printer-app
 ```
 
-## 3. 添加打印机
+**不需要打开浏览器，不需要访问任何网页。** 后台服务只在本机 `127.0.0.1:8631` 提供 IPP 打印接口。
 
-打开本机管理页面：
+## 2. 在 macOS 系统设置中添加打印机
 
-```text
-http://127.0.0.1:8631/addprinter
-```
+1. 打开 **系统设置 → 打印机与扫描仪**。
+2. 点击 **添加打印机、扫描仪或传真机**（加号）。
+3. 选择顶部的 **IP** 标签页。
+4. 按以下信息填写：
 
-点击 **Add Printer**。应用不再把任何打印机 IP 地址写死在安装包中；此版本配置一台 HP 1020 系列打印机，可在网络和 USB 连接方式之间选择。
+| 项目 | 填写内容 |
+|---|---|
+| 地址 | `127.0.0.1:8631` |
+| 协议 | **IPP** |
+| 队列 | `ipp/print` |
+| 名称 | HP LaserJet 1020 |
+| 使用 | 选择 macOS 提供的 **AirPrint / 驱动程序**选项 |
 
-### 网络打印机
+5. 点击添加，之后在打印对话框中选择刚添加的 HP LaserJet 1020。
 
-1. 选择 **Network Printer**。
-2. 输入打印服务器的 IP 地址或主机名。
-3. 使用 RAW / AppSocket 连接，默认端口为 `9100`。
-4. 选择 HP LaserJet 1020 驱动并完成添加。
-
-例如，打印服务器地址为 `192.168.1.100` 时，填写这个地址即可，不需要修改安装包或 LaunchDaemon。
-
-### USB 本地打印机
-
-1. 将 HP LaserJet 1020 / 1020 Plus 直接连接到 Mac 的 USB 接口。
-2. 在 **Add Printer** 页面选择检测到的 USB 打印机。
-3. 核对设备型号后添加。
-
-USB 发现和数据传输使用 PAPPL/libusb。USB 路径已经加入 0.4.0，但仍需在实际 HP 1020 USB 设备上完成首次物理打印验证；如果列表中没有设备，先检查 USB 线缆、转接器以及打印机是否以 USB Printer Class 方式暴露接口。
-
-## 4. 创建 macOS 打印队列
-
-从 0.3.8 升级时，安装程序会保留已有的 `HP1020_Printer_Application` CUPS 队列。先在上面的管理页面添加打印机，随后检查：
+如果 macOS 的 IPP 选项没有自动识别，请先检查后台服务是否运行，以及端口是否监听：
 
 ```sh
-lpstat -p -d
-lpstat -v
+nc -vz 127.0.0.1 8631
 ```
 
-如果是全新安装，或者系统中没有这个队列，在 PAPPL 页面成功添加第一台打印机后执行：
+注意：这个 IPP 地址是本机后台应用的地址，不是 CM428 的物理地址。macOS 把打印任务交给本机应用，再由应用转发给 HP 1020。
+
+## 3. 网络打印服务器配置
+
+当前安装包默认使用之前测试过的 CM428 RAW TCP 地址 `10.164.16.91:9100`。如果你的打印服务器地址发生变化，执行：
 
 ```sh
-sudo /Library/Printers/HP1020Printer/bin/configure-cups-queue
+sudo /Library/Printers/HP1020Printer/bin/configure-network-printer 10.164.16.91 9100
 ```
 
-这会创建本机 IPP Everywhere 队列 `HP1020_Printer_Application`，指向：
+把命令中的 IP 换成实际打印服务器 IP 即可。端口默认是 9100，可以省略：
 
-```text
-ipp://127.0.0.1:8631/ipp/print
+```sh
+sudo /Library/Printers/HP1020Printer/bin/configure-network-printer 192.168.1.100
 ```
+
+脚本会更新配置并重启后台服务，不需要重新安装，也不需要网页配置。
+
+## 4. 切换为 USB 直连
+
+如果希望 HP 1020 直接通过 USB 连接 Mac：
+
+1. 先把 USB 线连接到 Mac。
+2. 执行：
+
+```sh
+sudo /Library/Printers/HP1020Printer/bin/configure-network-printer usb
+```
+
+3. 后台服务会清除网络目标配置，并在启动时通过 PAPPL/libusb 搜索 HP LaserJet 1020 USB 设备。
+4. 回到系统设置，添加本机 IPP 打印机（如果此前已添加，无需重复添加）。
+
+当前设计是**网络配置优先**：只要 `network-host.conf` 存在，就使用网络打印服务器；删除该配置后才尝试 USB 自动发现。
 
 ## 5. 打印验证
 
-在“系统设置 → 打印机与扫描仪”中选择 `HP1020_Printer_Application`，打印 PDF 测试页。也可以执行：
+建议先打印一页 PDF 测试页，再打印多页文档。只有纸张实际输出才算通过；队列显示已接受或空闲并不等于物理打印成功。
 
-```sh
-lp -d HP1020_Printer_Application "/完整路径/测试文件.pdf"
-```
-
-以纸张实际从打印机输出为成功标准；仅显示“已接受”或队列状态为 idle 不代表物理打印完成。
-
-日志位置：
+检查日志：
 
 - 应用日志：`/var/log/hp1020-printer-app.log`
 - 安装日志：`/var/log/hp1020-printer-app-install.log`
 - LaunchDaemon：`/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist`
 
-## 6. 升级和回滚
+## 6. 升级与回滚
 
-0.4.0 不会主动删除旧版 CUPS PPD/filter/backend 文件。建议先验证网络连接，再验证 USB 连接；如果新版出现问题，保留旧版 `HP_LaserJet_1020` 队列作为回滚方案。
+0.4.1 不会删除旧版 PPD、filter、backend 或旧队列。测试期间请保留 0.3.8 的已验证版本。若 0.4.1 无法正常打印，可以继续使用旧队列，不要先卸载旧版。
 
-0.3.8 稳定版和 0.4.0 测试版是不同版本。确认 0.4.0 在你的连接方式上实机打印成功后，再决定是否清理旧版。
-
-## 7. 卸载 0.4.0（不会卸载旧版驱动）
+## 7. 卸载 0.4.1（不会卸载旧版驱动）
 
 ```sh
 sudo launchctl bootout system /Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist
-sudo lpadmin -x HP1020_Printer_Application 2>/dev/null || true
 sudo rm -rf /Library/Printers/HP1020Printer
 sudo rm -f /Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist
 sudo rm -rf "/Library/Application Support/HP1020Printer"
 ```
 
-以上仅移除新版 Printer Application。不要误删旧版驱动或 macOS/HP 其他打印组件。
+以上命令只移除新版 Printer Application。不要误删旧版驱动或其他 HP 打印组件。
