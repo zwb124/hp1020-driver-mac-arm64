@@ -153,7 +153,7 @@ if [ "$READY" -ne 1 ]; then
   exit 1
 fi
 
-# Preserve existing legacy CUPS queues during upgrade. The new service
+# The preinstall cleanup has removed the old CUPS queues. The new service
 # exposes an IPP Everywhere endpoint; no browser-based setup is required.
 if [ -s "/Library/Application Support/HP1020Printer/network-host.conf" ]; then
   echo "HP1020 network target: $(cat "/Library/Application Support/HP1020Printer/network-host.conf")" >>"$LPADMIN_LOG"
@@ -220,18 +220,18 @@ done
 # These paths are specific to the previous HP1020 driver project.
 /bin/rm -rf /Library/Printers/hp1020
 /bin/rm -f "/Library/Printers/PPDs/Contents/Resources/HP LaserJet 1020 Network.ppd"
-/bin/rm -f /usr/libexec/cups/filter/rastertozjs
-/bin/rm -f /usr/libexec/cups/backend/hp1020net
+/bin/rm -f /usr/libexec/cups/filter/rastertozjs || true
+/bin/rm -f /usr/libexec/cups/backend/hp1020net || true
 
 # Remove old runtime logs; postinstall creates fresh logs for 0.4.2.
- /bin/rm -f /var/log/hp1020-printer-app.log /var/log/hp1020-printer-app-install.log
+/bin/rm -f /var/log/hp1020-printer-app.log /var/log/hp1020-printer-app-install.log
 /bin/rm -f /var/log/hp1020-printer-app-0.4.1.log /var/log/hp1020-printer-app-0.4.1-install.log
 /bin/rm -f /var/log/hp1020-printer-app-0.4.2.log /var/log/hp1020-printer-app-0.4.2-install.log
 
 # Forget receipts only; this does not remove files by itself.
-/usr/sbin/pkgutil --forget com.zwb124.hp1020-printer-app >/dev/null 2>&1 || true
-/usr/sbin/pkgutil --forget com.zwb124.hp1020-printer-app-0.4.1 >/dev/null 2>&1 || true
-/usr/sbin/pkgutil --forget com.zwb124.hp1020-printer-app-0.4.2 >/dev/null 2>&1 || true
+while IFS= read -r receipt; do
+  /usr/sbin/pkgutil --forget "$receipt" >/dev/null 2>&1 || true
+done < <(/usr/sbin/pkgutil --pkgs | /usr/bin/grep -i hp1020 || true)
 
 echo "Previous HP1020 application, legacy CUPS files, queues, services and logs removed."
 UNINSTALL
