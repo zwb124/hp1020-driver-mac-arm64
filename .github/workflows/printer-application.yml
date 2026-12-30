@@ -100,13 +100,14 @@ jobs:
           pkgutil --expand-full "$PKG" "$EXPANDED"
           test -x "$EXPANDED/Scripts/preinstall"
           test -x "$EXPANDED/Scripts/postinstall"
+          test -x "$EXPANDED/Scripts/uninstall-all.sh"
           ls -l "$EXPANDED/Scripts"
           shasum -a 256 "$PKG"
 
       - name: Smoke-test the relocatable IPP-only executable
         run: |
           set -euxo pipefail
-          APP="$PWD/.build/pkgroot/Library/Printers/HP1020Printer-0.4.2/bin/hp1020-printer-app"
+          APP="$PWD/.build/pkgroot/Library/Printers/HP1020Printer/bin/hp1020-printer-app"
           mkdir -p .build/relocated-smoke .build/relocated-smoke-state
           printf '20050309' > .build/relocated-smoke/hp1020.acl
           printf '127.0.0.1:9100\n' > .build/relocated-smoke/network-host.conf
@@ -137,9 +138,9 @@ jobs:
           xar -xf "$PKG" -C "$XAR_ROOT"
           file "$XAR_ROOT/Payload"
           gzip -dc "$XAR_ROOT/Payload" | (cd "$EXTRACT_ROOT" && cpio -idm)
-          APP="$EXTRACT_ROOT/Library/Printers/HP1020Printer-0.4.2/bin/hp1020-printer-app"
-          LIB="$EXTRACT_ROOT/Library/Printers/HP1020Printer-0.4.2/lib"
-          ACL="$EXTRACT_ROOT/Library/Printers/HP1020Printer-0.4.2/firmware/hp1020.acl"
+          APP="$EXTRACT_ROOT/Library/Printers/HP1020Printer/bin/hp1020-printer-app"
+          LIB="$EXTRACT_ROOT/Library/Printers/HP1020Printer/lib"
+          ACL="$EXTRACT_ROOT/Library/Printers/HP1020Printer/firmware/hp1020.acl"
           test -x "$APP"
           test -s "$ACL"
           test -s "$LIB/libpappl.1.dylib"
