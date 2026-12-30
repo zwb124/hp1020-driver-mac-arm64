@@ -117,7 +117,7 @@ jobs:
           set -euxo pipefail
           APP=".build/HP1020 Printer Utility.app"
           mkdir -p "$APP/Contents/MacOS"
-          xcrun swiftc -swift-version 5 -target arm64-apple-macosx13.0 \
+          xcrun swiftc -parse-as-library -swift-version 5 -target arm64-apple-macosx13.0 \
             -framework SwiftUI -framework Network \
             packaging/HP1020PrinterUtility.swift \
             -o "$APP/Contents/MacOS/HP1020PrinterUtility"

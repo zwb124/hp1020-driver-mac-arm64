@@ -143,7 +143,7 @@ struct PrinterSetupView: View {
         }
     }
 
-    private static func runPrivilegedConfigurator(host: String, port: String) -> (success: Bool, message: String) {
+    nonisolated private static func runPrivilegedConfigurator(host: String, port: String) -> (success: Bool, message: String) {
         let script = """
         on run argv
             set helperPath to "/Library/Printers/HP1020Printer/bin/configure-network-printer"
