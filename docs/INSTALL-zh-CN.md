@@ -38,7 +38,7 @@ sudo launchctl print system/com.zwb124.hp1020-printer-app
 如果 macOS 的 IPP 选项没有自动识别，请先检查后台服务是否运行，以及端口是否监听：
 
 ```sh
-nc -vz 127.0.0.1 8632
+nc -vz 127.0.0.1 8631
 ```
 
 注意：这个 IPP 地址是本机后台应用的地址，不是 CM428 的物理地址。macOS 把打印任务交给本机应用，再由应用转发给 HP 1020。
@@ -91,13 +91,4 @@ sudo /Library/Printers/HP1020Printer/bin/configure-network-printer usb
 
 ## 7. 完整卸载
 
-安装包内置完整清理脚本，重新安装 0.4.2 时会自动执行。若要单独清理，可在项目源码目录运行 `sudo bash packaging/uninstall-all.sh`（若该脚本随项目源码提供）。
-
-```sh
-sudo launchctl bootout system /Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist
-sudo rm -rf /Library/Printers/HP1020Printer
-sudo rm -f /Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist
-sudo rm -rf "/Library/Application Support/HP1020Printer"
-```
-
-以上命令只移除新版 Printer Application。不要误删旧版驱动或其他 HP 打印组件。
+安装程序会在部署新文件之前自动执行完整清理：停止旧服务、删除旧队列、移除旧 PAPPL 目录和配置、清除旧日志及匹配的安装收据，并清理此前 HP1020 传统 CUPS 驱动文件。该过程不可回滚；安装前请确认不再需要旧版。
