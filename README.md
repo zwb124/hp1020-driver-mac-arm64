@@ -77,7 +77,7 @@ Tested host platform: macOS 27.3.1 (build 26C91), Apple Silicon, CUPS 2.3.4. Fut
 
 ```sh
 sudo launchctl print system/com.zwb124.hp1020-printer-app-0.4.2
-nc -vz 127.0.0.1 8631
+nc -vz 127.0.0.1 8632
 ```
 
 Application log: `/var/log/hp1020-printer-app-0.4.2.log`.

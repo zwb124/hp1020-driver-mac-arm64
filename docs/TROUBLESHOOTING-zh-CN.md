@@ -66,7 +66,7 @@ nc -vz 127.0.0.1 8632
 /var/log/hp1020-printer-app-0.4.2.log
 ```
 
-安装阶段创建 CUPS 队列的日志为：
+安装和后台服务启动阶段的日志为：
 
 ```text
 /var/log/hp1020-printer-app-0.4.2-install.log
@@ -82,10 +82,10 @@ tail -n 100 /var/log/hp1020-printer-app-0.4.2-install.log
 打印服务器地址和端口保存在：
 
 ```text
-/Library/LaunchDaemons/com.zwb124.hp1020-printer-app-0.4.2.plist
+/Library/Application Support/HP1020Printer-0.4.2/network-host.conf
 ```
 
-默认 RAW TCP 目标为构建时写入的 `10.164.16.91:9100`。如需修改，请按安装说明编辑 `ProgramArguments`，然后重新加载 launchd 服务。
+默认 RAW TCP 目标为构建时写入的 `10.164.16.91:9100`。如需修改，请使用安装说明中的 `configure-network-printer` 命令；不需要编辑 plist。
 
 ## 5. IPP 接受任务，但打印机没有出纸
 

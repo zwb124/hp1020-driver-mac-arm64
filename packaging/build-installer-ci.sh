@@ -45,7 +45,7 @@ else
   /bin/chmod 0644 "$CONFIG_FILE"
 fi
 /usr/bin/launchctl kickstart -k system/com.zwb124.hp1020-printer-app-0.4.2
-echo "HP1020 printer target updated. Add ipp://127.0.0.1:${HP1020_IPP_PORT:-8631}/ipp/print in macOS Printers & Scanners."
+echo "HP1020 printer target updated. Add ipp://127.0.0.1:${HP1020_IPP_PORT:-8632}/ipp/print in macOS Printers & Scanners."
 CONFIG
 chmod 0755 "$BIN/configure-network-printer"
 bash -n "$BIN/configure-network-printer"
