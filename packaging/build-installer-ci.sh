@@ -153,13 +153,14 @@ if [ "$READY" -ne 1 ]; then
   exit 1
 fi
 
-# Preserve the existing 0.3.8 CUPS queue on upgrade. A fresh install has no
-# printer until the user adds a USB device or network address in PAPPL.
-if /usr/bin/lpstat -p "$QUEUE" >/dev/null 2>&1; then
-  echo "Keeping existing CUPS queue $QUEUE; PAPPL device selection is managed separately." >>"$LPADMIN_LOG"
+# Preserve existing legacy CUPS queues during upgrade. The new service
+# exposes an IPP Everywhere endpoint; no browser-based setup is required.
+if [ -s "/Library/Application Support/HP1020Printer/network-host.conf" ]; then
+  echo "HP1020 network target: $(cat "/Library/Application Support/HP1020Printer/network-host.conf")" >>"$LPADMIN_LOG"
 else
-  echo "No CUPS queue created yet. Add a printer at http://127.0.0.1:$IPP_PORT/ then run $APPROOT/bin/configure-cups-queue." >>"$LPADMIN_LOG"
+  echo "HP1020 is configured for automatic direct-USB discovery." >>"$LPADMIN_LOG"
 fi
+echo "Add in System Settings > Printers & Scanners > Add Printer > IP: address 127.0.0.1:$IPP_PORT, protocol IPP, queue ipp/print." >>"$LPADMIN_LOG"
 exit 0
 POST
 chmod 0755 "$SCRIPTS/postinstall"
@@ -198,7 +199,8 @@ ls -l "$PKG_EXPANDED/Scripts"
 PAYLOAD_LIST="$(pkgutil --payload-files "$ROOT/.build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg")"
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/firmware/hp1020.acl'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/lib/libpappl.1.dylib'
-printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/bin/configure-cups-queue'
+printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/bin/configure-network-printer'
+printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Application Support/HP1020Printer/network-host.conf'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist'
 echo "$PAYLOAD_LIST" | grep 'HP1020Printer' | sort
 
