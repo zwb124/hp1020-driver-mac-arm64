@@ -2,7 +2,7 @@
 
 对应测试安装包：`HP1020-Printer-Application-0.4.2-arm64.pkg`。
 
-> 0.4.2 是取消网页配置后的开发测试版。0.3.8 已在真实 HP LaserJet 1020 Plus + UGREEN CM428 环境中通过物理打印测试。0.4.2 使用独立目录、后台服务、配置目录和 8632 端口并行安装，不会覆盖或停止 0.3.8。
+> 0.4.2 是取消网页配置后的开发测试版。0.3.8 已在真实 HP LaserJet 1020 Plus + UGREEN CM428 环境中通过物理打印测试。0.4.2 使用统一正式目录、后台服务和 8631 端口。安装前会自动清理此前 HP1020 项目的 PAPPL 版本、传统 CUPS 驱动、队列、服务、配置和日志；不保留旧版回退环境。
 
 ## 1. 安装
 
@@ -13,10 +13,10 @@
 5. 检查后台服务：
 
 ```sh
-sudo launchctl print system/com.zwb124.hp1020-printer-app-0.4.2
+sudo launchctl print system/com.zwb124.hp1020-printer-app
 ```
 
-**不需要打开浏览器，不需要访问任何网页。** 后台服务只在本机 `127.0.0.1:8632` 提供 IPP 打印接口。
+**不需要打开浏览器，不需要访问任何网页。** 后台服务只在本机 `127.0.0.1:8631` 提供 IPP 打印接口。
 
 ## 2. 在 macOS 系统设置中添加打印机
 
@@ -27,7 +27,7 @@ sudo launchctl print system/com.zwb124.hp1020-printer-app-0.4.2
 
 | 项目 | 填写内容 |
 |---|---|
-| 地址 | `127.0.0.1:8632` |
+| 地址 | `127.0.0.1:8631` |
 | 协议 | **IPP** |
 | 队列 | `ipp/print` |
 | 名称 | HP LaserJet 1020 |
@@ -48,13 +48,13 @@ nc -vz 127.0.0.1 8632
 当前安装包默认使用之前测试过的 CM428 RAW TCP 地址 `10.164.16.91:9100`。如果你的打印服务器地址发生变化，执行：
 
 ```sh
-sudo /Library/Printers/HP1020Printer-0.4.2/bin/configure-network-printer 10.164.16.91 9100
+sudo /Library/Printers/HP1020Printer/bin/configure-network-printer 10.164.16.91 9100
 ```
 
 把命令中的 IP 换成实际打印服务器 IP 即可。端口默认是 9100，可以省略：
 
 ```sh
-sudo /Library/Printers/HP1020Printer-0.4.2/bin/configure-network-printer 192.168.1.100
+sudo /Library/Printers/HP1020Printer/bin/configure-network-printer 192.168.1.100
 ```
 
 脚本会更新配置并重启后台服务，不需要重新安装，也不需要网页配置。
@@ -67,7 +67,7 @@ sudo /Library/Printers/HP1020Printer-0.4.2/bin/configure-network-printer 192.168
 2. 执行：
 
 ```sh
-sudo /Library/Printers/HP1020Printer-0.4.2/bin/configure-network-printer usb
+sudo /Library/Printers/HP1020Printer/bin/configure-network-printer usb
 ```
 
 3. 后台服务会清除网络目标配置，并在启动时通过 PAPPL/libusb 搜索 HP LaserJet 1020 USB 设备。
@@ -81,21 +81,23 @@ sudo /Library/Printers/HP1020Printer-0.4.2/bin/configure-network-printer usb
 
 检查日志：
 
-- 应用日志：`/var/log/hp1020-printer-app-0.4.2.log`
-- 安装日志：`/var/log/hp1020-printer-app-0.4.2-install.log`
-- LaunchDaemon：`/Library/LaunchDaemons/com.zwb124.hp1020-printer-app-0.4.2.plist`
+- 应用日志：`/var/log/hp1020-printer-app.log`
+- 安装日志：`/var/log/hp1020-printer-app-install.log`
+- LaunchDaemon：`/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist`
 
 ## 6. 升级与回滚
 
-0.4.2 与 0.3.8 并行安装：不会覆盖旧版应用目录、launchd 服务、配置目录、8631 端口、PPD、filter、backend 或旧队列。若 0.4.2 无法正常打印，可以继续使用旧队列，不要先卸载旧版。
+0.4.2 是清洁替换安装：安装器会清除旧版应用、旧版队列以及传统 CUPS PPD/filter/backend。请确认不再需要旧版后再安装。
 
-## 7. 卸载 0.4.2（不会卸载旧版驱动）
+## 7. 完整卸载
+
+安装包内置完整清理脚本，重新安装 0.4.2 时会自动执行。若要单独清理，可在项目源码目录运行 `sudo bash packaging/uninstall-all.sh`（若该脚本随项目源码提供）。
 
 ```sh
-sudo launchctl bootout system /Library/LaunchDaemons/com.zwb124.hp1020-printer-app-0.4.2.plist
-sudo rm -rf /Library/Printers/HP1020Printer-0.4.2
-sudo rm -f /Library/LaunchDaemons/com.zwb124.hp1020-printer-app-0.4.2.plist
-sudo rm -rf "/Library/Application Support/HP1020Printer-0.4.2"
+sudo launchctl bootout system /Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist
+sudo rm -rf /Library/Printers/HP1020Printer
+sudo rm -f /Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist
+sudo rm -rf "/Library/Application Support/HP1020Printer"
 ```
 
 以上命令只移除新版 Printer Application。不要误删旧版驱动或其他 HP 打印组件。
