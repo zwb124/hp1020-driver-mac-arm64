@@ -3,7 +3,7 @@ name: Printer Application ARM64 build
 
 on:
   push:
-    branches: [main, "feature/0.4.0-network-usb-config", "feature/0.4.3-native-config-app"]
+    branches: [main, "feature/0.4.0-network-usb-config", "feature/0.4.4-native-config-app"]
     paths:
       - ".github/workflows/printer-application.yml"
       - "packaging/**"
@@ -25,7 +25,7 @@ concurrency:
 jobs:
   pappl-framework:
     env:
-      HP1020_VERSION: 0.4.3
+      HP1020_VERSION: 0.4.4
     name: Build PAPPL 1.4.10 on Apple Silicon
     runs-on: macos-26
     timeout-minutes: 45
@@ -131,7 +131,7 @@ jobs:
         run: |
           set -euxo pipefail
           bash packaging/build-installer-ci.sh
-          PKG=".build/HP1020-Printer-Application-0.4.3-arm64.pkg"
+          PKG=".build/HP1020-Printer-Application-0.4.4-arm64.pkg"
           pkgutil --check-signature "$PKG" || true
           EXPANDED="$PWD/.build/package-expanded"
           rm -rf "$EXPANDED"
@@ -170,7 +170,7 @@ jobs:
       - name: Extract and launch the final installer payload
         run: |
           set -euxo pipefail
-          PKG=".build/HP1020-Printer-Application-0.4.3-arm64.pkg"
+          PKG=".build/HP1020-Printer-Application-0.4.4-arm64.pkg"
           XAR_ROOT="$PWD/.build/pkg-xar"
           EXTRACT_ROOT="$PWD/.build/pkg-extracted"
           mkdir -p "$XAR_ROOT" "$EXTRACT_ROOT"
@@ -207,14 +207,31 @@ jobs:
           ipptool -tv ipp://127.0.0.1:8633/ipp/print "$IPP_TEST" | tee .build/pkg-extracted-smoke-ipp.txt
           grep -q "successful-ok" .build/pkg-extracted-smoke-ipp.txt
 
+      - name: Install package and verify real system LaunchDaemon registration
+        run: |
+          set -euxo pipefail
+          PKG=".build/HP1020-Printer-Application-0.4.4-arm64.pkg"
+          sudo /usr/sbin/installer -pkg "$PKG" -target /
+          sudo /bin/launchctl print system/com.zwb124.hp1020-printer-app
+          READY=0
+          for i in $(seq 1 60); do
+            if nc -z 127.0.0.1 8631; then READY=1; break; fi
+            sleep 1
+          done
+          test "$READY" = 1
+          sudo /bin/launchctl bootout system/com.zwb124.hp1020-printer-app
+          sudo /bin/rm -f /Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist
+          sudo /bin/rm -rf /Library/Printers/HP1020Printer "/Library/Application Support/HP1020Printer"
+          sudo /bin/rm -f /var/log/hp1020-printer-app.log
+
       - name: Upload framework build for subsequent app packaging
         uses: actions/upload-artifact@v4
         with:
-          name: hp1020-printer-app-0.4.3-macos-arm64
+          name: hp1020-printer-app-0.4.4-macos-arm64
           path: |
             .build/pappl-1.4.10/stage/**
             .build/pappl-1.4.10/build-manifest.txt
             .build/bin/hp1020-printer-app
-            .build/HP1020-Printer-Application-0.4.3-arm64.pkg
+            .build/HP1020-Printer-Application-0.4.4-arm64.pkg
           if-no-files-found: error
           retention-days: 14

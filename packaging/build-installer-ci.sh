@@ -47,7 +47,8 @@ printf '%s:%s\n' "$HOST" "$PORT" > "$TMP_FILE"
 /bin/chmod 0600 "$TMP_FILE"
 /bin/mv -f "$TMP_FILE" "$CONFIG_FILE"
 /usr/bin/touch "$CONFIG_DIR/config-v1"
-/bin/launchctl print "system/$LABEL" >/dev/null 2>&1 || /bin/launchctl bootstrap system "$PLIST"
+/bin/launchctl print "system/$LABEL" >/dev/null 2>&1 || /bin/launchctl enable "system/$LABEL"
+/bin/launchctl bootstrap system "$PLIST"
 /bin/launchctl kickstart -k "system/$LABEL"
 ADDED=0
 for _ in $(/usr/bin/seq 1 45); do
@@ -234,11 +235,16 @@ if [ ! -s "$ACL" ] || [ ! -s "$APPROOT/lib/libpappl.1.dylib" ]; then
 fi
 chown -R root:wheel "$APPROOT"
 chmod 0755 "$APPROOT/bin/hp1020-printer-app"
+/usr/bin/install -d -o root -g wheel -m 0755 "/Library/Application Support/HP1020Printer"
+/usr/bin/touch /var/log/hp1020-printer-app.log
+/usr/sbin/chown root:wheel /var/log/hp1020-printer-app.log
+/bin/chmod 0644 /var/log/hp1020-printer-app.log
 /usr/bin/codesign --verify --deep --strict "$APPROOT/bin/hp1020-printer-app"
 for dylib in "$APPROOT"/lib/*.dylib; do
   [ -f "$dylib" ] || continue
   /usr/bin/codesign --verify --strict "$dylib"
 done
+/bin/launchctl enable "system/$LABEL"
 /bin/launchctl bootstrap system "$PLIST"
 /bin/launchctl kickstart -k "system/$LABEL"
 READY=0
