@@ -430,7 +430,7 @@ usage(const char *name)
 int
 main(int argc, char *argv[])
 {
-  const char *state_dir = "/Library/Application Support/HP1020Printer-0.4.2";
+  const char *state_dir = "/Library/Application Support/HP1020Printer";
   const char *network_config = NULL;
   int ipp_port = 0;
   char network_host[256] = "";
