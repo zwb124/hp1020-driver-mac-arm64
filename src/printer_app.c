@@ -434,7 +434,7 @@ setup_page(pappl_client_t *client, void *data)
                                                        device_uri);
         if (printer) {
           cupsFreeOptions(num_form, form);
-          papplClientRespondRedirect(client, HTTP_STATUS_FOUND, "/ipp/print");
+          papplClientRespondRedirect(client, HTTP_STATUS_SEE_OTHER, "/");
           return true;
         }
         status = strerror(errno);
