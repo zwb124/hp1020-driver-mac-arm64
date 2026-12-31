@@ -1,23 +1,31 @@
 # Changelog
 
-## 0.4.3 — planned engineering build
+## 0.4.4 — 2026-12-31
 
-- Add a native SwiftUI macOS setup utility for configuring the CM428 IPv4 address and RAW TCP port.
-- Remove the build-time default printer IP and do not ship a preconfigured network target or CUPS queue.
-- Use a stable PAPPL device URI (hp1020://primary) and resolve the current protected host/port configuration for every print job.
-- Add an administrator-authorized helper that atomically saves the target, restarts the service, and creates/updates the local IPP Everywhere queue.
-- Preserve the local IPP queue URI when the physical printer address changes; no package reinstall is required.
-- Not yet hardware validated. 0.3.8 remains the last physically validated release.
+First hardware-validated release of the native, web-free Printer Application setup flow.
+
+- Add the native SwiftUI macOS utility for configuring a CM428 (or another RAW TCP print server) IPv4 address and port.
+- Keep the physical printer address out of the binary, installer, launchd plist, and initial configuration.
+- Use the stable PAPPL device URI `hp1020://primary` and resolve the current protected host/port for each print job.
+- Add an administrator-authorized helper that atomically saves the target, restarts the service, and creates or updates the local IPP Everywhere queue.
+- Keep the macOS queue URI stable at `ipp://127.0.0.1:8631/ipp/print` when the physical printer-server address changes.
+- Fix LaunchDaemon registration by explicitly enabling the system service before bootstrap.
+- Prepare the state directory and service log during installation.
+- Add a launchable uninstaller with complete-removal and preserve-user-state choices.
+- Add CI validation that installs the built package and checks actual system LaunchDaemon registration and local IPP service startup.
+- Hardware validation: user confirmed successful physical printing on an Apple Silicon Mac through a UGREEN CM428 to an HP LaserJet 1020 Plus (2026-12-31).
+
+Installer: `HP1020-Printer-Application-0.4.4-arm64.pkg`
+
+Signing: ad-hoc signed; not Developer ID signed or notarized.
 
 ## 0.3.8 — 2026-12-29
 
-- Bumped the ARM64 Printer Application installer version to 0.3.8.
 - Built against PAPPL 1.4.10 on an Apple Silicon macOS runner.
-- CI validates the packaged application payload, dynamic library loading, service startup and local IPP smoke test.
-- Hardware validation: user confirmed that 0.3.8 physically printed successfully on an Apple Silicon Mac through a UGREEN CM428 to an HP LaserJet 1020 Plus (2026-12-29).
-- The legacy CUPS PPD/filter/backend driver remains a separate fallback and must not be removed as part of installing or upgrading the Printer Application.
+- Hardware-validated print-engine foundation: user confirmed physical printing through a UGREEN CM428 to an HP LaserJet 1020 Plus.
+- The legacy CUPS PPD/filter/backend driver remains a separate fallback and is not removed by installing the Printer Application.
 
-Installer: HP1020-Printer-Application-0.3.8-arm64.pkg
+Installer: `HP1020-Printer-Application-0.3.8-arm64.pkg`
 
 SHA-256:
 

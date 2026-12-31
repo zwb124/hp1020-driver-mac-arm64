@@ -80,3 +80,11 @@ The SwiftUI setup utility tests the selected TCP endpoint, then invokes a fixed 
 ## Known validated foundation
 
 Version 0.3.8 was physically tested by the user on an Apple Silicon Mac through a UGREEN CM428 to an HP LaserJet 1020 Plus. This is the known-good print-engine foundation. Version 0.4.3 remains an engineering target until its new configuration and queue lifecycle pass the validation gates above.
+
+
+## 0.4.4 release validation record (2026-12-31)
+
+- User-confirmed physical print test passed on Apple Silicon + UGREEN CM428 + HP LaserJet 1020 Plus.
+- The correct configured print-server target is the CM428 address entered in HP1020 Printer Utility; the package itself contains no fixed IP.
+- LaunchDaemon registration fix explicitly enables the service before bootstrap.
+- CI package-install integration check is included in the workflow and must pass for the release artifact.

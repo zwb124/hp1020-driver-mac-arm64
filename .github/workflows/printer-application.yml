@@ -3,12 +3,14 @@ name: Printer Application ARM64 build
 
 on:
   push:
-    branches: [main, "feature/0.4.0-network-usb-config", "feature/0.4.4-native-config-app"]
+    branches: [main, "feature/0.4.0-network-usb-config", "feature/0.4.3-native-config-app"]
     paths:
       - ".github/workflows/printer-application.yml"
       - "packaging/**"
       - "docs/PRINTER-APPLICATION-PLAN.md"
       - "docs/PRINTER-APPLICATION-IMPLEMENTATION.md"
+      - "README.md"
+      - "CHANGELOG.md"
       - "Cargo.toml"
       - "Cargo.lock"
       - "src/**"
