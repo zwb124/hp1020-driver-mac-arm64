@@ -7,6 +7,8 @@
 #include <pappl/printer.h>
 #include <pappl/system.h>
 #include <cups/raster.h>
+#include <cups/http.h>
+#include <sys/socket.h>
 
 #include "hp1020_ffi.h"
 
@@ -19,12 +21,6 @@
 #include <unistd.h>
 
 typedef struct {
-  char host[256];
-  unsigned port;
-  char acl_path[1024];
-} app_config_t;
-
-typedef struct {
   void *engine_job;
   unsigned char *page;
   size_t page_bytes;
@@ -35,10 +31,12 @@ typedef struct {
   bool failed;
 } job_context_t;
 
-static app_config_t g_config;
+static char g_acl_path[1024];
+static char g_network_config_path[1024];
+static bool read_network_config(const char *path, char *host, size_t host_size, uint16_t *port);
 
 static bool
-device_open(pappl_device_t *device, const char *uri, const char *name)
+network_device_open(pappl_device_t *device, const char *uri, const char *name)
 {
   (void)name;
   papplDeviceSetData(device, strdup(uri));
@@ -46,35 +44,35 @@ device_open(pappl_device_t *device, const char *uri, const char *name)
 }
 
 static void
-device_close(pappl_device_t *device)
+network_device_close(pappl_device_t *device)
 {
   free(papplDeviceGetData(device));
   papplDeviceSetData(device, NULL);
 }
 
 static ssize_t
-device_read(pappl_device_t *device, void *buffer, size_t bytes)
+network_device_read(pappl_device_t *device, void *buffer, size_t bytes)
 {
   (void)device; (void)buffer; (void)bytes;
   return 0;
 }
 
 static ssize_t
-device_write(pappl_device_t *device, const void *buffer, size_t bytes)
+network_device_write(pappl_device_t *device, const void *buffer, size_t bytes)
 {
   (void)device; (void)buffer;
   return (ssize_t)bytes;
 }
 
 static pappl_preason_t
-device_status(pappl_device_t *device)
+network_device_status(pappl_device_t *device)
 {
   (void)device;
   return 0;
 }
 
 static char *
-device_id(pappl_device_t *device, char *buffer, size_t bufsize)
+network_device_id(pappl_device_t *device, char *buffer, size_t bufsize)
 {
   (void)device;
   snprintf(buffer, bufsize, "MFG:HP;MDL:LaserJet 1020;CMD:PJL,ACL;CLS:PRINTER;");
@@ -178,9 +176,65 @@ raster_end_page(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t *d
 }
 
 static bool
+device_write_all(pappl_device_t *device, const uint8_t *buffer, size_t length)
+{
+  size_t offset = 0;
+  while (offset < length) {
+    ssize_t count = papplDeviceWrite(device, buffer + offset, length - offset);
+    if (count <= 0) return false;
+    offset += (size_t)count;
+  }
+  papplDeviceFlush(device);
+  return true;
+}
+
+static bool
+parse_socket_uri(const char *uri, char *host, size_t host_size, uint16_t *port)
+{
+  const char *authority;
+  const char *end;
+  const char *port_text = NULL;
+  size_t host_length;
+  unsigned long parsed_port = 9100;
+
+  if (strncmp(uri, "socket://", 9) != 0) return false;
+  authority = uri + 9;
+  end = strpbrk(authority, "/?#");
+  if (!end) end = authority + strlen(authority);
+
+  if (*authority == '[') {
+    const char *close = memchr(authority, ']', (size_t)(end - authority));
+    if (!close) return false;
+    host_length = (size_t)(close - authority - 1);
+    if (close + 1 < end && close[1] == ':') port_text = close + 2;
+    authority++;
+  } else {
+    const char *colon = NULL;
+    for (const char *p = authority; p < end; p++) if (*p == ':') colon = p;
+    if (colon) {
+      host_length = (size_t)(colon - authority);
+      port_text = colon + 1;
+    } else {
+      host_length = (size_t)(end - authority);
+    }
+  }
+
+  if (!host_length || host_length >= host_size) return false;
+  memcpy(host, authority, host_length);
+  host[host_length] = '\0';
+  if (port_text) {
+    char *tail = NULL;
+    parsed_port = strtoul(port_text, &tail, 10);
+    if (tail == port_text || (tail < end && *tail != '/') || parsed_port == 0 || parsed_port > 65535) return false;
+  }
+  *port = (uint16_t)parsed_port;
+  return true;
+}
+
+static bool
 raster_end_job(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t *device)
 {
-  (void)options; (void)device;
+  (void)options;
   job_context_t *ctx = papplJobGetData(job);
   if (!ctx || !ctx->engine_job) return false;
   if (ctx->failed || papplJobIsCanceled(job)) {
@@ -204,18 +258,52 @@ raster_end_job(pappl_job_t *job, pappl_pr_options_t *options, pappl_device_t *de
     return false;
   }
 
-  int status = hp1020_send_job(g_config.host, (uint16_t)g_config.port,
-                               g_config.acl_path, bytes, length);
+  pappl_printer_t *printer = papplJobGetPrinter(job);
+  const char *device_uri = printer ? papplPrinterGetDeviceURI(printer) : NULL;
+  int status = 0;
+
+  if (!device_uri || !*device_uri) {
+    status = -30;
+  } else if (!strncmp(device_uri, "hp1020://", 9)) {
+    char host[256];
+    uint16_t port = 9100;
+    if (!g_network_config_path[0] ||
+        !read_network_config(g_network_config_path, host, sizeof(host), &port)) {
+      status = -31;
+      papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "HP 1020 network target is not configured or is invalid");
+    } else {
+      status = hp1020_send_job(host, port, g_acl_path, bytes, length);
+    }
+  } else if (!strncmp(device_uri, "socket://", 9)) {
+    char host[256];
+    uint16_t port = 9100;
+    if (!parse_socket_uri(device_uri, host, sizeof(host), &port)) {
+      status = -32;
+    } else {
+      status = hp1020_send_job(host, port, g_acl_path, bytes, length);
+    }
+  } else if (!strncmp(device_uri, "usb://", 6)) {
+    uint8_t *firmware = NULL;
+    size_t firmware_length = 0;
+    status = hp1020_wrap_acl(g_acl_path, &firmware, &firmware_length);
+    if (status == 0 && (!device || !device_write_all(device, firmware, firmware_length))) status = -32;
+    if (firmware) hp1020_buffer_free(firmware, firmware_length);
+    if (status == 0) {
+      sleep(5);
+      if (!device_write_all(device, bytes, length)) status = -33;
+    }
+  } else {
+    status = -34;
+  }
+
   hp1020_buffer_free(bytes, length);
   free(ctx);
   papplJobSetData(job, NULL);
-
   if (status != 0) {
-    papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "HP 1020 network transport failed (%d)", status);
+    papplLogJob(job, PAPPL_LOGLEVEL_ERROR, "HP 1020 transport failed (%d) for %s", status, device_uri ? device_uri : "(none)");
     return false;
   }
-
-  papplLogJob(job, PAPPL_LOGLEVEL_INFO, "HP 1020 job sent successfully");
+  papplLogJob(job, PAPPL_LOGLEVEL_INFO, "HP 1020 job sent successfully via %s", device_uri);
   return true;
 }
 
@@ -282,65 +370,133 @@ driver_callback(pappl_system_t *system, const char *driver_name, const char *dev
   return true;
 }
 
+
+static bool
+read_network_config(const char *path, char *host, size_t host_size, uint16_t *port)
+{
+  FILE *fp = fopen(path, "r");
+  char line[512];
+  char *separator, *tail;
+  unsigned long parsed_port = 9100;
+  http_addrlist_t *addresses;
+
+  if (!fp) return false;
+  if (!fgets(line, sizeof(line), fp)) {
+    fclose(fp);
+    return false;
+  }
+  fclose(fp);
+
+  line[strcspn(line, "\r\n")] = '\0';
+  separator = strrchr(line, ':');
+  if (separator) {
+    *separator++ = '\0';
+    parsed_port = strtoul(separator, &tail, 10);
+    if (tail == separator || *tail || parsed_port == 0 || parsed_port > 65535)
+      return false;
+  }
+  if (!line[0] || strlen(line) >= host_size)
+    return false;
+
+  addresses = httpAddrGetList(line, AF_UNSPEC, NULL);
+  if (!addresses)
+    return false;
+  httpAddrFreeList(addresses);
+
+  snprintf(host, host_size, "%s", line);
+  *port = (uint16_t)parsed_port;
+  return true;
+}
+
+static bool
+add_usb_device(const char *device_info, const char *device_uri,
+               const char *device_id, void *data)
+{
+  pappl_system_t *system = data;
+  pappl_printer_t *printer;
+
+  if (!device_uri || strncmp(device_uri, "usb://", 6) != 0)
+    return false;
+  if ((!device_info || !strstr(device_info, "1020")) &&
+      (!device_id || !strstr(device_id, "1020")))
+    return false;
+  if (papplSystemFindPrinter(system, NULL, 0, device_uri))
+    return false;
+
+  printer = papplPrinterCreate(system, 0, "HP LaserJet 1020", "hp1020",
+                               device_id, device_uri);
+  if (printer) {
+    fprintf(stderr, "HP1020: discovered and added USB printer: %s\n", device_info ? device_info : device_uri);
+    return true;
+  }
+  fprintf(stderr, "HP1020: could not add USB printer %s: %s\n", device_uri, strerror(errno));
+  return false;
+}
+
 static void
 usage(const char *name)
 {
-  fprintf(stderr, "Usage: %s --host IP --port 9100 --acl /path/to/hp1020.acl [--state DIR] [--ipp-port PORT]\n", name);
+  fprintf(stderr, "Usage: %s --acl /path/to/hp1020.acl [--state DIR] [--ipp-port PORT] [--network-config FILE]\n", name);
 }
 
 int
 main(int argc, char *argv[])
 {
   const char *state_dir = "/Library/Application Support/HP1020Printer";
+  const char *network_config = NULL;
   int ipp_port = 0;
+  char network_host[256] = "";
+  uint16_t network_port = 9100;
 
   for (int i = 1; i < argc; i++) {
-    if (!strcmp(argv[i], "--host") && i + 1 < argc) {
-      snprintf(g_config.host, sizeof(g_config.host), "%s", argv[++i]);
-    } else if (!strcmp(argv[i], "--port") && i + 1 < argc) {
-      g_config.port = (unsigned)strtoul(argv[++i], NULL, 10);
-    } else if (!strcmp(argv[i], "--acl") && i + 1 < argc) {
-      snprintf(g_config.acl_path, sizeof(g_config.acl_path), "%s", argv[++i]);
+    if (!strcmp(argv[i], "--acl") && i + 1 < argc) {
+      snprintf(g_acl_path, sizeof(g_acl_path), "%s", argv[++i]);
     } else if (!strcmp(argv[i], "--state") && i + 1 < argc) {
       state_dir = argv[++i];
     } else if (!strcmp(argv[i], "--ipp-port") && i + 1 < argc) {
       ipp_port = atoi(argv[++i]);
+    } else if (!strcmp(argv[i], "--network-config") && i + 1 < argc) {
+      network_config = argv[++i];
     } else {
       usage(argv[0]);
       return 2;
     }
   }
 
-  if (!g_config.host[0] || !g_config.port || !g_config.acl_path[0] ||
-      access(g_config.acl_path, R_OK) != 0) {
+  if (!g_acl_path[0] || access(g_acl_path, R_OK) != 0) {
     usage(argv[0]);
     return 2;
   }
-
   if (mkdir(state_dir, 0755) != 0 && errno != EEXIST) {
     perror("mkdir state");
     return 1;
   }
-
-  papplDeviceAddScheme("hp1020", PAPPL_DEVTYPE_CUSTOM_NETWORK, NULL,
-                       device_open, device_close, device_read, device_write,
-                       device_status, device_id);
-
-  char device_uri[512];
-  snprintf(device_uri, sizeof(device_uri), "hp1020://%s:%u", g_config.host, g_config.port);
+  if (!network_config) {
+    snprintf(g_network_config_path, sizeof(g_network_config_path),
+             "%s/network-host.conf", state_dir);
+  } else {
+    snprintf(g_network_config_path, sizeof(g_network_config_path), "%s", network_config);
+  }
+  network_config = g_network_config_path;
 
   pappl_system_t *system = papplSystemCreate(
       PAPPL_SOPTIONS_NONE,
-      "HP LaserJet 1020 Printer Application", ipp_port, NULL,
-      state_dir, NULL, PAPPL_LOGLEVEL_INFO, NULL, false);
+      "HP LaserJet 1020 Printer Application", ipp_port, "_print,_universal",
+      state_dir, "-", PAPPL_LOGLEVEL_INFO, NULL, false);
   if (!system) {
     fprintf(stderr, "Unable to create PAPPL system\n");
     return 1;
   }
 
-  // PAPPL does not start accepting IPP connections until listeners are added.
-  if (!papplSystemAddListeners(system, NULL)) {
-    fprintf(stderr, "Unable to add PAPPL network listeners\n");
+  // HP 1020 RAW transport needs two TCP sessions (ACL firmware, then ZjStream).
+  // Keep the transport inside this process rather than using a legacy CUPS backend.
+  papplDeviceAddScheme("hp1020", PAPPL_DEVTYPE_CUSTOM_NETWORK, NULL,
+                       network_device_open, network_device_close,
+                       network_device_read, network_device_write,
+                       network_device_status, network_device_id);
+
+  if (!papplSystemAddListeners(system, "127.0.0.1")) {
+    fprintf(stderr, "Unable to add local-only PAPPL IPP listener\n");
     papplSystemDelete(system);
     return 1;
   }
@@ -353,17 +509,31 @@ main(int argc, char *argv[])
   };
   papplSystemSetPrinterDrivers(system, 1, &driver, NULL, NULL, driver_callback, NULL);
 
-  pappl_printer_t *printer = papplPrinterCreate(
-      system, 1, "HP LaserJet 1020 Plus", "hp1020",
-      "MFG:HP;MDL:LaserJet 1020 Plus;CMD:PJL,ACL;CLS:PRINTER;",
-      device_uri);
-  if (!printer) {
-    fprintf(stderr, "Unable to create PAPPL printer\n");
-    papplSystemDelete(system);
-    return 1;
+  // Prefer the configured CM428 RAW TCP target. If no network target is
+  // configured, discover a directly attached HP LaserJet 1020 USB printer.
+  if (read_network_config(network_config, network_host, sizeof(network_host), &network_port)) {
+    // The URI remains stable when the physical printer IP changes. Resolve
+    // the current host and port from the protected config for every print job.
+    const char *device_uri = "hp1020://primary";
+    if (!papplSystemFindPrinter(system, NULL, 0, NULL) &&
+        !papplPrinterCreate(system, 0, "HP LaserJet 1020 Plus", "hp1020",
+                            "MFG:HP;MDL:LaserJet 1020 Plus;CMD:PJL,ACL;CLS:PRINTER;",
+                            device_uri)) {
+      fprintf(stderr, "HP1020: unable to create network printer queue: %s\n", strerror(errno));
+    } else {
+      fprintf(stderr, "HP1020: network target configured at %s:%u\n", network_host, network_port);
+    }
+  } else {
+    fprintf(stderr, "HP1020: no network target configured; no network queue will be created.\n");
+    papplDeviceList(PAPPL_DEVTYPE_USB, add_usb_device, system, NULL, NULL);
   }
 
-  papplPrinterSetLocation(printer, "Network");
+  if (!papplSystemFindPrinter(system, NULL, 0, NULL)) {
+    fprintf(stderr, "HP1020: no printer configured. Open HP1020 Printer Utility to add the network printer.\n");
+  }
+
+  // No web interface or setup page is enabled. macOS connects to the local
+  // IPP Everywhere endpoint through System Settings -> Printers & Scanners.
   papplSystemRun(system);
   papplSystemDelete(system);
   return 0;
