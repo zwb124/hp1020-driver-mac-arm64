@@ -76,4 +76,4 @@ The ACL firmware is a separate third-party payload and is not covered by the GPL
 
 ## Current baseline
 
-Version 0.4.5 has a user-confirmed two-consecutive-page hardware test. Version 0.4.7 changes project architecture cleanup and installer lifecycle, not the core JBIG1/ZjStream print engine; the 0.4.7 installer still requires target-Mac verification.
+Version 0.4.5 has a user-confirmed two-consecutive-page hardware test. Version 0.4.8 adds automatic cleanup of the obsolete CUPS queue and files during upgrade. The core JBIG1/ZjStream print engine remains unchanged; the 0.4.8 installer still requires target-Mac verification.

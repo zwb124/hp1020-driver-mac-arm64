@@ -1,6 +1,6 @@
 # PAPPL Printer Application implementation status
 
-## Current version: 0.4.7
+## Current version: 0.4.8
 
 The PAPPL Printer Application is the only supported product. The legacy CUPS PPD, filter, backend, Rust command-line programs, and their packaging/build workflow have been removed. The former Rust CUPS raster parser was used only by the deleted filter and has also been removed. The Rust JBIG1, ZjStream, firmware framing, and FFI transport modules remain because the PAPPL adapter uses them directly.
 
@@ -16,7 +16,7 @@ The PAPPL Printer Application is the only supported product. The legacy CUPS PPD
 ## Installer lifecycle
 
 - Fresh install starts the service without a configured physical printer or pre-created physical queue.
-- Upgrade preinstall stops the existing canonical LaunchDaemon before payload replacement; it does not perform a legacy migration.
+- Upgrade preinstall stops the existing canonical LaunchDaemon and removes the obsolete HP1020 CUPS queue, PPD, filter, backend, and project-specific driver directory before payload replacement; it does not migrate or retain the old driver.
 - The Utility's privileged configuration helper atomically updates the network target, stops an already-loaded service, enables and bootstraps the plist, kickstarts the service, and ensures the local IPP Everywhere queue exists.
 - Complete uninstall removes the application, service, queue, persistent state, and known obsolete CUPS driver remnants.
 - Preserve-state uninstall removes the application and service but retains the current PAPPL network target and state.
@@ -25,7 +25,7 @@ The PAPPL Printer Application is the only supported product. The legacy CUPS PPD
 
 - 0.4.5 print-engine baseline: user confirmed two consecutive physical test pages.
 - 0.4.6 Utility icon and bundle version: verified by the CI packaging checks.
-- 0.4.7: source cleanup and installer lifecycle changes are awaiting the unified main-branch CI build and target-Mac installation test.
+- 0.4.8: source cleanup and installer lifecycle changes are awaiting the unified main-branch CI build and target-Mac installation test.
 
 ## Release limitations
 

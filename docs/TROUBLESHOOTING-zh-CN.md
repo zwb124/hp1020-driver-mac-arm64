@@ -1,4 +1,4 @@
-# HP1020 Printer Application 0.4.7：故障排查
+# HP1020 Printer Application 0.4.8：故障排查
 
 ## 收集状态
 
@@ -26,9 +26,9 @@ nc -vz 127.0.0.1 8631
 lpstat -t
 ```
 
-本机 IPP 服务应监听 127.0.0.1:8631。Utility 的配置 helper 会重启 PAPPL 服务，并通过 IPP Everywhere 创建或更新 macOS 队列。
+本机 IPP 服务应监听 127.0.0.1:8631。Utility 的配置 helper 会重启 PAPPL 服务，并通过 IPP Everywhere 创建或更新 macOS 队列。升级到 0.4.8 时，安装前置脚本还会清理旧版 HP1020 CUPS 队列和文件，不会删除新版 HP1020_Printer 队列。
 
-如果重复保存配置，0.4.7 会先停止已加载的 LaunchDaemon，再重新 bootstrap，避免重复 bootstrap 导致 helper 中断。
+如果重复保存配置，0.4.8 会先停止已加载的 LaunchDaemon，再重新 bootstrap，避免重复 bootstrap 导致 helper 中断。
 
 ## IPP 接受任务但没有实际出纸
 

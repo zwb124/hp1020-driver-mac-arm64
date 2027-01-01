@@ -284,6 +284,13 @@ set -euo pipefail
 # Stop the current PAPPL service before replacing its executable and libraries.
 PLIST="/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist"
 /bin/launchctl bootout system "$PLIST" >/dev/null 2>&1 || true
+
+# Remove the obsolete CUPS implementation on upgrade. Keep the PAPPL queue
+# HP1020_Printer and the current user's PAPPL configuration/state intact.
+/usr/sbin/lpadmin -x HP_LaserJet_1020 >/dev/null 2>&1 || true
+/bin/rm -rf /Library/Printers/hp1020
+/bin/rm -f "/Library/Printers/PPDs/Contents/Resources/HP LaserJet 1020 Network.ppd"
+/bin/rm -f /usr/libexec/cups/filter/rastertozjs /usr/libexec/cups/backend/hp1020net
 PRE
 chmod 0755 "$SCRIPTS/preinstall"
 

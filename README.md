@@ -4,10 +4,10 @@ Native Apple Silicon IPP Everywhere Printer Application for HP LaserJet 1020 / 1
 
 ## Release status
 
-- **Current release: 0.4.7.**
+- **Current release: 0.4.8.**
 - **Hardware baseline:** version 0.4.5 printed two consecutive test pages successfully on an Apple Silicon Mac through a UGREEN CM428 to an HP LaserJet 1020 Plus.
-- Version 0.4.7 removes the obsolete CUPS driver implementation and build path, consolidates the project on PAPPL, fixes service restart handling, and updates installer lifecycle and release automation.
-- The 0.4.7 package must still be installed and checked on the target Mac; CI validation is not a substitute for physical paper-output confirmation.
+- Version 0.4.8 removes the obsolete CUPS driver implementation and build path, consolidates the project on PAPPL, fixes service restart handling, and updates installer lifecycle and release automation, including automatic removal of obsolete CUPS files during upgrades.
+- The 0.4.8 package must still be installed and checked on the target Mac; CI validation is not a substitute for physical paper-output confirmation.
 - The installer and Utility are ad-hoc signed, not Developer ID signed or notarized. macOS may require manual approval.
 
 ## Download and installation

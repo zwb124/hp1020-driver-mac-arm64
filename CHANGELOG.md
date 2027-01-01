@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.8 — 2027-01-01
+
+- During upgrades, remove the obsolete HP1020 CUPS queue, PPD, filter, backend, and project-specific driver directory before installing the PAPPL-only application. Keep the current PAPPL queue and user configuration/state intact.
+- Ensure a normal 0.4.7-to-0.4.8 upgrade cannot leave the old driver registered as a second product path.
+
 ## 0.4.7 — 2027-01-01
 
 - Make the PAPPL Printer Application the only supported product architecture.

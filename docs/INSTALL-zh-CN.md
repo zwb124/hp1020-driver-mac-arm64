@@ -1,4 +1,4 @@
-# HP1020 Printer Application 0.4.7：安装与使用
+# HP1020 Printer Application 0.4.8：安装与使用
 
 ## 产品架构
 
@@ -6,7 +6,7 @@
 
 ## 安装
 
-1. 从 [GitHub Releases](https://github.com/zwb124/hp1020-driver-mac-arm64/releases) 下载最新版 `HP1020-Printer-Application-0.4.7-arm64.pkg`。
+1. 从 [GitHub Releases](https://github.com/zwb124/hp1020-driver-mac-arm64/releases) 下载最新版 `HP1020-Printer-Application-0.4.8-arm64.pkg`。
 2. 安装后打开「应用程序 → HP1020 Printer Utility」。
 3. 输入网络打印服务器的 IPv4 地址，RAW TCP 端口通常为 9100。
 4. 点击「测试连接」，成功后点击「保存并添加到 macOS」。
@@ -40,7 +40,7 @@
 - **彻底卸载**：删除 Utility、PAPPL 程序、后台服务、macOS 打印队列、网络配置和运行状态，并清理已知旧版 CUPS 驱动残留。
 - **保留配置卸载**：删除程序和服务，但保留当前 PAPPL 网络配置与运行状态。
 
-本项目不再保留旧版 CUPS 驱动作为备用方案。
+本项目不再保留旧版 CUPS 驱动作为备用方案。升级安装时会自动删除旧版 HP1020 CUPS 队列、PPD、filter、backend 和项目专属驱动目录，不影响新版 PAPPL 队列及用户配置。
 
 ## 系统要求与签名
 
