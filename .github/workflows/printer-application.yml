@@ -162,6 +162,8 @@ jobs:
           pkgutil --expand-full "$PKG" "$EXPANDED"
           test -x "$EXPANDED/Scripts/preinstall"
           test -x "$EXPANDED/Scripts/postinstall"
+          grep -q "lpadmin -x HP_LaserJet_1020" "$EXPANDED/Scripts/preinstall"
+          grep -q "rastertozjs" "$EXPANDED/Scripts/preinstall"
           test -x ".build/HP1020 Printer Utility.app/Contents/MacOS/HP1020PrinterUtility"
           ls -l "$EXPANDED/Scripts"
           INSTALLED_APP=".build/pkgroot/Applications/HP1020 Printer Utility.app"
