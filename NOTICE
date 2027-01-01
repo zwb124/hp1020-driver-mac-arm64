@@ -1,3 +1,10 @@
-Adapted raster, JBIG1 and ZjStream source files originate from
+Adapted raster-conversion, JBIG1 and ZjStream implementation code originates from
 UtkarshChandel/hp1020-macos-driver (https://github.com/UtkarshChandel/hp1020-macos-driver)
-and are licensed GPL-2.0-or-later. Other integration code is original to this repository.
+and is licensed GPL-2.0-or-later. The current PAPPL integration and macOS Utility
+are maintained in this repository.
+
+The installer also bundles the separate HP LaserJet 1020 Apple ACL firmware payload
+(hp1020.acl), fetched from anxkhn/hp1020-driver-mac at a pinned commit and checked
+against a pinned Git blob hash. The firmware is not part of the GPL source-code
+license above. Its copyright and redistribution terms are determined by its
+respective rights holders; this notice does not grant a separate license.

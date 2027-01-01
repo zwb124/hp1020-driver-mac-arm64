@@ -1,5 +1,4 @@
-name: Printer Application ARM64 build
-# Build and package the current branch head on native Apple Silicon.
+# PAPPL-only release build. Run one full package build after changes reach main.
 
 on:
   push:
@@ -8,25 +7,23 @@ on:
       - ".github/workflows/printer-application.yml"
       - "packaging/**"
       - "assets/**"
-      - "docs/PRINTER-APPLICATION-PLAN.md"
-      - "docs/PRINTER-APPLICATION-IMPLEMENTATION.md"
+      - "docs/**"
       - "README.md"
       - "CHANGELOG.md"
+      - "NOTICE"
+      - "LICENSE"
       - "Cargo.toml"
-      - "Cargo.lock"
       - "VERSION"
       - "src/**"
-  pull_request:
-    branches: [main]
+      - "include/**"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
-# Isolate branches and never cancel an active package build.
 concurrency:
   group: printer-application-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   pappl-framework:
@@ -256,7 +253,13 @@ jobs:
           sudo /bin/rm -rf /Library/Printers/HP1020Printer "/Library/Application Support/HP1020Printer"
           sudo /bin/rm -f /var/log/hp1020-printer-app.log
 
-      - name: Upload framework build for subsequent app packaging
+      - name: Generate installer checksum
+        run: |
+          set -euxo pipefail
+          PKG=".build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
+          shasum -a 256 "$PKG" > "$PKG.sha256"
+
+      - name: Upload framework and installer artifacts
         uses: actions/upload-artifact@v4
         with:
           name: hp1020-printer-app-${{ env.HP1020_VERSION }}-macos-arm64
@@ -265,5 +268,20 @@ jobs:
             .build/pappl-1.4.10/build-manifest.txt
             .build/bin/hp1020-printer-app
             .build/HP1020-Printer-Application-${{ env.HP1020_VERSION }}-arm64.pkg
+            .build/HP1020-Printer-Application-${{ env.HP1020_VERSION }}-arm64.pkg.sha256
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.HP1020_VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: HP1020 Printer Application v${{ env.HP1020_VERSION }}
+          generate_release_notes: true
+          files: |
+            .build/HP1020-Printer-Application-${{ env.HP1020_VERSION }}-arm64.pkg
+            .build/HP1020-Printer-Application-${{ env.HP1020_VERSION }}-arm64.pkg.sha256
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

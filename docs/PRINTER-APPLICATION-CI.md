@@ -1,22 +1,26 @@
-# Cloud build pipeline
+# PAPPL Printer Application build and release pipeline
 
-The printer-application branch builds on GitHub-hosted Apple Silicon macOS runners. The standard macos-15 label is ARM64; the workflow verifies uname -m before compiling.
+The only supported product is the native Apple Silicon PAPPL Printer Application. The workflow runs on a native macOS ARM64 GitHub Actions runner after changes are pushed to `main`, or when manually dispatched. It does not run a second full package build for pull requests.
 
-## Current first gate
+## Build and validation
 
-- Pin upstream PAPPL at tag v1.4.10.
-- Install only build-time pkgconf and openssl@3 on the ephemeral CI runner.
-- Configure PAPPL with a project-local prefix under .build/; no system-wide make install.
-- Run PAPPL's test suite with make check.
-- Run the existing Rust engine test suite for aarch64-apple-darwin.
-- Upload the staged PAPPL framework and a build manifest as a short-lived CI artifact.
+1. Verify the canonical version in `VERSION` and `Cargo.toml`.
+2. Build pinned PAPPL 1.4.10 with USB support.
+3. Run the Rust library test suite for `aarch64-apple-darwin`.
+4. Link the PAPPL C adapter against the Rust static library.
+5. Smoke-test fresh unconfigured startup, local IPP attributes, and the relocated executable.
+6. Compile the native SwiftUI Utility and render/check its app icon and bundle version.
+7. Build the macOS installer, inspect its scripts and payload, verify relocatable dylibs, install it on the runner, and confirm LaunchDaemon registration and IPP listener startup.
+8. Generate a SHA-256 checksum and upload a short-lived Actions artifact.
 
-This gate deliberately does not produce or publish an installer yet. The standalone Printer Application executable, its raster callbacks, the firmware/network transport, launchd service, and installer must be implemented and tested before a .pkg can be called installable. The existing legacy package and queue are not modified by this workflow.
+## Release
 
-## Why macOS-15
+A successful main-branch build publishes a versioned GitHub Release with the installer package and its `.sha256` checksum. The release tag is `vVERSION`, where VERSION comes from the root `VERSION` file.
 
-GitHub documents macos-15 as an Apple Silicon M1 runner. The workflow still checks the architecture at runtime and fails closed if the runner is not ARM64.
+Pull requests do not trigger a duplicate full installer build. Merge the complete task scope to `main` once; the main-branch workflow performs the unified package build.
 
-## Artifact policy
+## Limits
 
-CI artifacts are engineering outputs, not end-user installers. A user-facing .pkg will be produced only after the application itself links, starts, answers IPP requests, accepts raster jobs, and passes the printer-specific transport tests.
+CI verifies compilation, packaging, service lifecycle on the runner, and IPP protocol behavior. It cannot verify paper output on the user's physical printer. Hardware validation is recorded only after a user confirms actual printed pages.
+
+The installer is currently ad-hoc signed, not Developer ID signed or notarized. The bundled Apple ACL firmware is a separate third-party component; see the root `NOTICE` and installed `FIRMWARE-NOTICE.txt`.
