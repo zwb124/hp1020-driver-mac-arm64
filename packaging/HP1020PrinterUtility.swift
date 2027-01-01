@@ -181,7 +181,7 @@ struct PrinterSetupView: View {
             if process.terminationStatus == 0 { return (true, message.isEmpty ? "打印机固件已重新初始化。" : message) }
             return (false, message.isEmpty ? "重新初始化失败。请确认后台服务正在运行并已配置打印机。" : message)
         } catch {
-            return (false, "无法启动系统授权程序：\\(error.localizedDescription)")
+            return (false, "无法启动系统授权程序：\(error.localizedDescription)")
         }
     }
 
