@@ -9,11 +9,17 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Load canonical version
+        run: |
+          set -euxo pipefail
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "HP1020_VERSION=$VERSION" >> "$GITHUB_ENV"
       - run: |
           test "$(uname -m)" = "arm64"
           rustup target add aarch64-apple-darwin
       - run: packaging/build-pkg.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: HP-LaserJet-1020-ARM64-0.2.0
+          name: HP-LaserJet-1020-ARM64-${{ env.HP1020_VERSION }}
           path: dist/*.pkg

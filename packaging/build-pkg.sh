@@ -2,6 +2,10 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+CARGO_VERSION="$(sed -n 's/^version="\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+[[ "$CARGO_VERSION" == "$VERSION" ]] || { echo "Version mismatch: Cargo.toml=$CARGO_VERSION, VERSION=$VERSION" >&2; exit 2; }
 T="aarch64-apple-darwin"
 cargo build --release --target "$T"
 cargo test --target "$T"
@@ -17,4 +21,4 @@ install -m 0755 packaging/configure-printer.sh "$P/Library/Printers/hp1020/confi
 install -m 0755 packaging/uninstall.sh "$P/Library/Printers/hp1020/uninstall.sh"
 install -m 0755 packaging/postinstall "$S/postinstall"
 mkdir -p dist
-pkgbuild --root "$P" --scripts "$S" --identifier io.github.zwb124.hp1020-driver-mac-arm64 --version 0.2.0 --install-location / --ownership recommended dist/HP-LaserJet-1020-ARM64-0.2.0.pkg
+pkgbuild --root "$P" --scripts "$S" --identifier io.github.zwb124.hp1020-driver-mac-arm64 --version "$VERSION" --install-location / --ownership recommended "dist/HP-LaserJet-1020-ARM64-$VERSION.pkg"

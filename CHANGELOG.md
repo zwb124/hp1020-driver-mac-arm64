@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.6 — 2027-01-01
+
+- Add a custom macOS app icon to HP1020 Printer Utility, featuring the HP LaserJet 1020 printer and a settings gear.
+- Bundle the generated AppIcon.icns in the Utility app and installer package.
+- Display the Utility version in the app window, sourced directly from CFBundleShortVersionString.
+- Align the app bundle, Rust crate, installer, legacy package script, CI artifact and documentation version metadata at 0.4.6.
+
+Installer: `HP1020-Printer-Application-0.4.6-arm64.pkg`
+
+Signing: ad-hoc signed; not Developer ID signed or notarized.
+
 ## 0.4.5 — 2027-01-01
 
 - Load Apple ACL firmware automatically on the first network print after the Printer Application starts, then reuse the initialized state for subsequent jobs.

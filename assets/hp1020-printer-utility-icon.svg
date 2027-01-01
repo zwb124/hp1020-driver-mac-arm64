@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+ <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#dce8f7"/></linearGradient>
+ <linearGradient id="blue" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#27b8ff"/><stop offset=".55" stop-color="#0879ee"/><stop offset="1" stop-color="#0645b9"/></linearGradient>
+ <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".58" stop-color="#edf0f5"/><stop offset="1" stop-color="#aeb8c7"/></linearGradient>
+ <linearGradient id="dark" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#485568"/><stop offset=".45" stop-color="#182333"/><stop offset="1" stop-color="#090f19"/></linearGradient>
+ <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".4" stop-color="#cbd4e1"/><stop offset="1" stop-color="#7b8798"/></linearGradient>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur stdDeviation="22"/></filter>
+ <filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="7"/></filter>
+</defs>
+<rect x="42" y="42" width="940" height="940" rx="210" fill="#718096" opacity=".22" filter="url(#shadow)"/>
+<rect x="52" y="42" width="920" height="920" rx="205" fill="url(#tile)"/>
+<circle cx="512" cy="510" r="408" fill="url(#blue)"/>
+<ellipse cx="510" cy="826" rx="365" ry="38" fill="#071d43" opacity=".34" filter="url(#soft)"/>
+<!-- printer body -->
+<path d="M166 380 Q166 326 220 326 H804 Q858 326 858 380 V734 Q858 790 802 790 H222 Q166 790 166 734Z" fill="#172335" opacity=".4" filter="url(#soft)"/>
+<path d="M164 382 Q164 328 218 328 H806 Q860 328 860 382 V722 Q860 778 804 778 H220 Q164 778 164 722Z" fill="url(#body)" stroke="#8793a4" stroke-width="10"/>
+<path d="M206 348 H818 L872 454 H151Z" fill="url(#metal)" stroke="#5d6879" stroke-width="10" stroke-linejoin="round"/>
+<path d="M252 365 H770 L796 444 H226Z" fill="url(#dark)" stroke="#273344" stroke-width="9"/>
+<path d="M270 385 H750 V423 H270Z" fill="#0a111d"/>
+<path d="M194 468 Q194 451 214 451 H810 Q830 451 830 471 V724 Q830 758 796 758 H228 Q194 758 194 724Z" fill="url(#body)" stroke="#a2acba" stroke-width="7"/>
+<circle cx="512" cy="550" r="53" fill="#0878df" stroke="#dbe9ff" stroke-width="5"/>
+<text x="512" y="570" text-anchor="middle" font-family="Arial,sans-serif" font-size="60" font-style="italic" font-weight="bold" fill="white">hp</text>
+<text x="248" y="626" font-family="Arial,sans-serif" font-size="29" font-weight="600" fill="#586477">LaserJet 1020</text>
+<rect x="858" y="488" width="56" height="24" rx="12" fill="#53e22c" stroke="#d9ffd0" stroke-width="5"/>
+<rect x="858" y="526" width="56" height="24" rx="12" fill="#ffb000" stroke="#fff0c4" stroke-width="5"/>
+<!-- output slot and paper -->
+<rect x="274" y="670" width="480" height="104" rx="18" fill="url(#dark)" stroke="#667386" stroke-width="8"/>
+<path d="M336 694 H696 L736 858 H294Z" fill="#f8fafc" stroke="#aeb8c7" stroke-width="7"/>
+<g stroke="#b7c1d0" stroke-width="12" stroke-linecap="round" opacity=".8"><path d="M390 735 H652"/><path d="M380 775 H662"/><path d="M370 815 H672"/></g>
+<!-- gear overlay -->
+<g transform="translate(784 782)">
+ <path d="M0-162 L42-162 L57-112 L96-94 L140-120 L169-90 L143-47 L158-5 L208 12 L208 54 L158 69 L143 110 L169 153 L139 183 L96 157 L56 173 L41 222 L-1 222 L-17 173 L-57 157 L-100 183 L-130 153 L-105 110 L-121 69 L-170 54 L-170 12 L-121-5 L-105-47 L-130-90 L-100-120 L-57-94 L-17-112Z" fill="#111d2e" opacity=".45" transform="translate(0 9)" filter="url(#soft)"/>
+ <path d="M0-162 L42-162 L57-112 L96-94 L140-120 L169-90 L143-47 L158-5 L208 12 L208 54 L158 69 L143 110 L169 153 L139 183 L96 157 L56 173 L41 222 L-1 222 L-17 173 L-57 157 L-100 183 L-130 153 L-105 110 L-121 69 L-170 54 L-170 12 L-121-5 L-105-47 L-130-90 L-100-120 L-57-94 L-17-112Z" fill="url(#metal)" stroke="#344154" stroke-width="10" stroke-linejoin="round"/>
+ <circle r="78" fill="#263447" stroke="#eef4ff" stroke-width="9"/>
+ <circle r="59" fill="url(#dark)"/>
+</g>
+</svg>

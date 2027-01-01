@@ -32,7 +32,7 @@ struct PrinterSetupView: View {
                     .font(.system(size: 34))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("HP1020 Printer Utility").font(.title2.weight(.semibold))
-                    Text("HP LaserJet 1020 / 1020 Plus").foregroundStyle(.secondary)
+                    Text("HP LaserJet 1020 / 1020 Plus · 版本 \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "未知")").foregroundStyle(.secondary)
                 }
             }
             Form {
