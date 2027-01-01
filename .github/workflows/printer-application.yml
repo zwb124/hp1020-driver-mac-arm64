@@ -3,7 +3,7 @@ name: Printer Application ARM64 build
 
 on:
   push:
-    branches: [main, "feature/0.4.0-network-usb-config", "feature/0.4.3-native-config-app", "fix/0.4.6-firmware-queue"]
+    branches: ["**"]
     paths:
       - ".github/workflows/printer-application.yml"
       - "packaging/**"
@@ -29,14 +29,21 @@ concurrency:
 
 jobs:
   pappl-framework:
-    env:
-      HP1020_VERSION: 0.4.6
     name: Build PAPPL 1.4.10 on Apple Silicon
     runs-on: macos-26
     timeout-minutes: 45
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Load canonical version
+        run: |
+          set -euxo pipefail
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          [[ "$VERSION" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]
+          CARGO_VERSION="$(sed -n 's/^version="\\([^"]*\\)"/\\1/p' Cargo.toml | head -n 1)"
+          test "$CARGO_VERSION" = "$VERSION"
+          echo "HP1020_VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Verify native runner
         run: |
@@ -133,6 +140,10 @@ jobs:
             packaging/HP1020PrinterUtility.swift \
             -o "$APP/Contents/MacOS/HP1020PrinterUtility"
           cp packaging/HP1020PrinterUtility-Info.plist "$APP/Contents/Info.plist"
+          plutil -replace CFBundleShortVersionString -string "$HP1020_VERSION" "$APP/Contents/Info.plist"
+          plutil -replace CFBundleVersion -string "$HP1020_VERSION" "$APP/Contents/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "$HP1020_VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")" = "$HP1020_VERSION"
           mkdir -p "$APP/Contents/Resources"
           swift packaging/render-app-icon.swift assets/hp1020-printer-utility-icon.svg "$APP/Contents/Resources/AppIcon.icns"
           plutil -lint packaging/HP1020PrinterUtility-Info.plist
@@ -155,6 +166,10 @@ jobs:
           test -x "$EXPANDED/Scripts/uninstall-all.sh"
           test -x ".build/HP1020 Printer Utility.app/Contents/MacOS/HP1020PrinterUtility"
           ls -l "$EXPANDED/Scripts"
+          INSTALLED_APP=".build/pkgroot/Applications/HP1020 Printer Utility.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INSTALLED_APP/Contents/Info.plist")" = "$HP1020_VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INSTALLED_APP/Contents/Info.plist")" = "$HP1020_VERSION"
+          test -s "$INSTALLED_APP/Contents/Resources/AppIcon.icns"
           shasum -a 256 "$PKG"
 
       - name: Smoke-test the relocatable IPP-only executable
