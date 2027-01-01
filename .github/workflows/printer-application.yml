@@ -14,6 +14,7 @@ on:
       - "CHANGELOG.md"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "VERSION"
       - "src/**"
   pull_request:
     branches: [main]
@@ -156,7 +157,7 @@ jobs:
         run: |
           set -euxo pipefail
           bash packaging/build-installer-ci.sh
-          PKG=".build/HP1020-Printer-Application-0.4.6-arm64.pkg"
+          PKG=".build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
           pkgutil --check-signature "$PKG" || true
           EXPANDED="$PWD/.build/package-expanded"
           rm -rf "$EXPANDED"
@@ -200,7 +201,7 @@ jobs:
       - name: Extract and launch the final installer payload
         run: |
           set -euxo pipefail
-          PKG=".build/HP1020-Printer-Application-0.4.6-arm64.pkg"
+          PKG=".build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
           XAR_ROOT="$PWD/.build/pkg-xar"
           EXTRACT_ROOT="$PWD/.build/pkg-extracted"
           mkdir -p "$XAR_ROOT" "$EXTRACT_ROOT"
@@ -241,7 +242,7 @@ jobs:
       - name: Install package and verify real system LaunchDaemon registration
         run: |
           set -euxo pipefail
-          PKG=".build/HP1020-Printer-Application-0.4.6-arm64.pkg"
+          PKG=".build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg"
           sudo /usr/sbin/installer -pkg "$PKG" -target /
           sudo /bin/launchctl print system/com.zwb124.hp1020-printer-app
           READY=0
@@ -263,6 +264,6 @@ jobs:
             .build/pappl-1.4.10/stage/**
             .build/pappl-1.4.10/build-manifest.txt
             .build/bin/hp1020-printer-app
-            .build/HP1020-Printer-Application-0.4.6-arm64.pkg
+            .build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg
           if-no-files-found: error
           retention-days: 14
