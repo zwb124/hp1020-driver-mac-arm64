@@ -264,6 +264,6 @@ jobs:
             .build/pappl-1.4.10/stage/**
             .build/pappl-1.4.10/build-manifest.txt
             .build/bin/hp1020-printer-app
-            .build/HP1020-Printer-Application-$HP1020_VERSION-arm64.pkg
+            .build/HP1020-Printer-Application-${{ env.HP1020_VERSION }}-arm64.pkg
           if-no-files-found: error
           retention-days: 14
