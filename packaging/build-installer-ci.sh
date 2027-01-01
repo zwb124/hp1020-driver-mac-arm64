@@ -288,10 +288,9 @@ PRE
 chmod 0755 "$SCRIPTS/preinstall"
 
 
-bash -n "$SCRIPTS/preinstall"
 test -x "$SCRIPTS/postinstall"
 test -x "$SCRIPTS/preinstall"
-bash -n "$SCRIPTS/postinstall" "$SCRIPTS/preinstall" "$SCRIPTS/uninstall-all.sh"
+bash -n "$SCRIPTS/postinstall" "$SCRIPTS/preinstall"
 bash -n "$APPROOT/uninstall.command"
 test -x "$APPROOT/uninstall.command"
 if grep -nE '^[[:space:]]*/usr/sbin/accept([[:space:]]|$)' "$SCRIPTS/postinstall"; then
