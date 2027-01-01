@@ -233,6 +233,7 @@ cat > "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist" <<EOF
 EOF
 chmod 0644 "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist"
 
+rm -rf "$SCRIPTS"
 mkdir -p "$SCRIPTS"
 cat > "$SCRIPTS/postinstall" <<'POST'
 #!/bin/bash
@@ -286,59 +287,10 @@ PLIST="/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist"
 PRE
 chmod 0755 "$SCRIPTS/preinstall"
 
-cat > "$SCRIPTS/uninstall-all.sh" <<'UNINSTALL'
-#!/bin/bash
-set -euo pipefail
-if [[ "$(/usr/bin/id -u)" -ne 0 ]]; then
-  echo "Run this cleanup as root." >&2
-  exit 1
-fi
 
-for label in com.zwb124.hp1020-printer-app; do
-  /bin/launchctl bootout "system/$label" >/dev/null 2>&1 || true
-done
-
-# Remove only the queues owned by this HP1020 project.
-for queue in HP1020_Printer HP1020_Printer_Application HP_LaserJet_1020; do
-  /usr/sbin/lpadmin -x "$queue" >/dev/null 2>&1 || true
-done
-
-# Remove launchd definitions from all known layouts.
-for plist in /Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist; do
-  /bin/rm -f "$plist"
-done
-
-# Remove current and side-by-side Printer Application payloads/configuration.
-for path in \
-  /Library/Printers/HP1020Printer \
-  "/Library/Application Support/HP1020Printer" \
-  "/Library/Caches/com.zwb124.hp1020-printer-app" \
-  "/Library/Preferences/com.zwb124.hp1020-printer-app"; do
-  /bin/rm -rf "$path"
-done
-
-# Remove the older legacy CUPS PPD/filter/backend installation as requested.
-# These paths are specific to the previous HP1020 driver project.
-/bin/rm -rf /Library/Printers/hp1020
-/bin/rm -f "/Library/Printers/PPDs/Contents/Resources/HP LaserJet 1020 Network.ppd"
-/bin/rm -f /usr/libexec/cups/filter/rastertozjs || true
-/bin/rm -f /usr/libexec/cups/backend/hp1020net || true
-
-# Remove the Printer Application service logs.
-/bin/rm -f /var/log/hp1020-printer-app*.log
-
-# Forget receipts only; this does not remove files by itself.
-while IFS= read -r receipt; do
-  /usr/sbin/pkgutil --forget "$receipt" >/dev/null 2>&1 || true
-done < <(/usr/sbin/pkgutil --pkgs | /usr/bin/grep -i hp1020 || true)
-
-echo "HP1020 Printer Application, obsolete CUPS driver files, queue, service and logs removed."
-UNINSTALL
-chmod 0755 "$SCRIPTS/uninstall-all.sh"
-bash -n "$SCRIPTS/preinstall" "$SCRIPTS/uninstall-all.sh"
+bash -n "$SCRIPTS/preinstall"
 test -x "$SCRIPTS/postinstall"
 test -x "$SCRIPTS/preinstall"
-test -x "$SCRIPTS/uninstall-all.sh"
 bash -n "$SCRIPTS/postinstall" "$SCRIPTS/preinstall" "$SCRIPTS/uninstall-all.sh"
 bash -n "$APPROOT/uninstall.command"
 test -x "$APPROOT/uninstall.command"

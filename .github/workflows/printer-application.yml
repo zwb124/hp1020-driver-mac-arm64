@@ -1,4 +1,5 @@
-# PAPPL-only release build. Run one full package build after changes reach main.
+name: HP1020 PAPPL Printer Application ARM64
+# Run one full package build after changes reach main.
 
 on:
   push:
@@ -161,7 +162,6 @@ jobs:
           pkgutil --expand-full "$PKG" "$EXPANDED"
           test -x "$EXPANDED/Scripts/preinstall"
           test -x "$EXPANDED/Scripts/postinstall"
-          test -x "$EXPANDED/Scripts/uninstall-all.sh"
           test -x ".build/HP1020 Printer Utility.app/Contents/MacOS/HP1020PrinterUtility"
           ls -l "$EXPANDED/Scripts"
           INSTALLED_APP=".build/pkgroot/Applications/HP1020 Printer Utility.app"
