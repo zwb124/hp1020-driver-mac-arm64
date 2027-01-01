@@ -3,7 +3,7 @@
 //! A single opaque job owns a ZjStream writer. PAPPL supplies one monochrome
 //! page at a time; the completed job buffer is handed back to the C transport.
 
-use crate::zjs::{self, JobOptions, PageInfo, Writer};
+use crate::zjs::{JobOptions, PageInfo, Writer};
 use std::{
     ffi::{c_char, c_void, CStr},
     panic::{catch_unwind, AssertUnwindSafe},
@@ -11,6 +11,7 @@ use std::{
     net::{TcpStream, ToSocketAddrs},
     path::Path,
     slice,
+    sync::{Mutex, OnceLock},
     thread,
     time::Duration,
 };
@@ -115,76 +116,62 @@ pub unsafe extern "C" fn hp1020_job_finish(
 }
 
 
-/// Send the Apple ACL firmware and then one complete ZjStream job over separate
-/// RAW TCP sessions. The ACL file is supplied by the installer from Apple's driver.
-#[no_mangle]
-pub unsafe extern "C" fn hp1020_send_job(
-    host: *const c_char,
-    port: u16,
-    acl_path: *const c_char,
-    data: *const u8,
-    length: usize,
-) -> i32 {
-    if host.is_null() || acl_path.is_null() || data.is_null() || length == 0 || port == 0 {
-        return -1;
-    }
+/// Printer firmware remains resident until the printer controller is reset.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PrinterKey { host: String, port: u16, acl_path: String }
+static PRINTER_STATE: OnceLock<Mutex<Option<PrinterKey>>> = OnceLock::new();
+fn printer_state() -> &'static Mutex<Option<PrinterKey>> { PRINTER_STATE.get_or_init(|| Mutex::new(None)) }
 
-    catch_unwind(AssertUnwindSafe(|| {
-        let host = match CStr::from_ptr(host).to_str() {
-            Ok(v) if !v.is_empty() => v,
-            _ => return -1,
-        };
-        let acl_path = match CStr::from_ptr(acl_path).to_str() {
-            Ok(v) if !v.is_empty() => v,
-            _ => return -1,
-        };
-        let address = match (host, port).to_socket_addrs().ok().and_then(|mut a| a.next()) {
-            Some(v) => v,
-            None => return -2,
-        };
-        let acl = match std::fs::read(Path::new(acl_path)) {
-            Ok(v) => v,
-            Err(_) => return -3,
-        };
-        let firmware = match crate::firmware::wrap_apple_acl(&acl) {
-            Ok(v) => v,
-            Err(_) => return -4,
-        };
-
-        let timeout = Duration::from_secs(180);
-        let mut firmware_socket = match TcpStream::connect_timeout(&address, Duration::from_secs(10)) {
-            Ok(v) => v,
-            Err(_) => return -5,
-        };
-        if firmware_socket.set_write_timeout(Some(timeout)).is_err()
-            || firmware_socket.write_all(&firmware).is_err()
-            || firmware_socket.flush().is_err()
-            || firmware_socket.shutdown(std::net::Shutdown::Write).is_err()
-        {
-            return -6;
-        }
-        drop(firmware_socket);
-        thread::sleep(Duration::from_secs(5));
-
-        let mut print_socket = match TcpStream::connect_timeout(&address, Duration::from_secs(10)) {
-            Ok(v) => v,
-            Err(_) => return -7,
-        };
-        if print_socket.set_write_timeout(Some(timeout)).is_err() {
-            return -8;
-        }
-        let job = slice::from_raw_parts(data, length);
-        if print_socket.write_all(job).is_err()
-            || print_socket.flush().is_err()
-            || print_socket.shutdown(std::net::Shutdown::Write).is_err()
-        {
-            return -9;
-        }
-        0
-    }))
-    .unwrap_or(-10)
+fn load_firmware_locked(host: &str, port: u16, acl_path: &str) -> i32 {
+    let address = match (host, port).to_socket_addrs().ok().and_then(|mut a| a.next()) { Some(v) => v, None => return -2 };
+    let acl = match std::fs::read(Path::new(acl_path)) { Ok(v) => v, Err(_) => return -3 };
+    let firmware = match crate::firmware::wrap_apple_acl(&acl) { Ok(v) => v, Err(_) => return -4 };
+    let mut socket = match TcpStream::connect_timeout(&address, Duration::from_secs(10)) { Ok(v) => v, Err(_) => return -5 };
+    if socket.set_write_timeout(Some(Duration::from_secs(180))).is_err() || socket.write_all(&firmware).is_err() || socket.flush().is_err() || socket.shutdown(std::net::Shutdown::Write).is_err() { return -6; }
+    drop(socket);
+    // Pay the firmware boot delay only when initialization is actually needed.
+    thread::sleep(Duration::from_secs(5));
+    0
 }
 
+/// Force a firmware reload after a printer power cycle or controller reset.
+#[no_mangle]
+pub unsafe extern "C" fn hp1020_initialize_printer(host: *const c_char, port: u16, acl_path: *const c_char) -> i32 {
+    if host.is_null() || acl_path.is_null() || port == 0 { return -1; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let host = match CStr::from_ptr(host).to_str() { Ok(v) if !v.is_empty() => v, _ => return -1 };
+        let acl_path = match CStr::from_ptr(acl_path).to_str() { Ok(v) if !v.is_empty() => v, _ => return -1 };
+        let key = PrinterKey { host: host.to_owned(), port, acl_path: acl_path.to_owned() };
+        let mut state = printer_state().lock().unwrap_or_else(|p| p.into_inner());
+        *state = None;
+        let status = load_firmware_locked(host, port, acl_path);
+        if status == 0 { *state = Some(key); }
+        status
+    })).unwrap_or(-10)
+}
+
+/// Send a complete ZjStream job. Initialization and the entire stream are serialized.
+#[no_mangle]
+pub unsafe extern "C" fn hp1020_send_job(host: *const c_char, port: u16, acl_path: *const c_char, data: *const u8, length: usize) -> i32 {
+    if host.is_null() || acl_path.is_null() || data.is_null() || length == 0 || port == 0 { return -1; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let host = match CStr::from_ptr(host).to_str() { Ok(v) if !v.is_empty() => v, _ => return -1 };
+        let acl_path = match CStr::from_ptr(acl_path).to_str() { Ok(v) if !v.is_empty() => v, _ => return -1 };
+        let key = PrinterKey { host: host.to_owned(), port, acl_path: acl_path.to_owned() };
+        let mut state = printer_state().lock().unwrap_or_else(|p| p.into_inner());
+        if state.as_ref() != Some(&key) {
+            let status = load_firmware_locked(host, port, acl_path);
+            if status != 0 { *state = None; return status; }
+            *state = Some(key);
+        }
+        let address = match (host, port).to_socket_addrs().ok().and_then(|mut a| a.next()) { Some(v) => v, None => { *state = None; return -2; } };
+        let mut socket = match TcpStream::connect_timeout(&address, Duration::from_secs(10)) { Ok(v) => v, Err(_) => { *state = None; return -7; } };
+        if socket.set_write_timeout(Some(Duration::from_secs(180))).is_err() { *state = None; return -8; }
+        let job = slice::from_raw_parts(data, length);
+        if socket.write_all(job).is_err() || socket.flush().is_err() || socket.shutdown(std::net::Shutdown::Write).is_err() { *state = None; return -9; }
+        0
+    })).unwrap_or(-10)
+}
 
 /// Wrap the HP 1020 ACL firmware for transport through PAPPL devices (USB or socket).
 #[no_mangle]

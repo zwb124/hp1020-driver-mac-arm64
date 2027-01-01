@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.5 — 2027-01-01
+
+- Load Apple ACL firmware automatically on the first network print after the Printer Application starts, then reuse the initialized state for subsequent jobs.
+- Serialize firmware initialization and complete RAW TCP print streams so consecutive or overlapping PAPPL jobs cannot interleave transport data.
+- Add a privileged local control socket and a Utility action to force firmware reinitialization after printer power cycling or a printer-side reset.
+- Clear cached initialization after service restart, target changes, initialization failures, or partial print-stream failures.
+- Keep the five-second firmware loading delay only for actual initialization; ordinary subsequent jobs no longer incur it.
+- Add CI checks for the local control socket and package the reinitialization helper.
+
+Installer: `HP1020-Printer-Application-0.4.5-arm64.pkg`
+
+Signing: ad-hoc signed; not Developer ID signed or notarized.
+
 ## 0.4.4 — 2026-12-31
 
 First hardware-validated release of the native, web-free Printer Application setup flow.

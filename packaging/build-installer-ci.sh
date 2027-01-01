@@ -12,7 +12,7 @@ SCRIPTS="$ROOT/packaging/pkg-scripts"
 PAPPL_STAGE="$ROOT/.build/pappl-1.4.10/stage"
 
 : "${HP1020_IPP_PORT:=8631}"
-: "${HP1020_VERSION:=0.4.3}"
+: "${HP1020_VERSION:=0.4.5}"
 
 if [[ ! -x "$ROOT/.build/bin/hp1020-printer-app" ]]; then
   echo "Missing compiled Printer Application binary." >&2
@@ -68,6 +68,21 @@ echo "The macOS queue uses the local IPP service; change the target later in HP1
 CONFIG
 chmod 0755 "$BIN/configure-network-printer"
 bash -n "$BIN/configure-network-printer"
+
+cat > "$BIN/initialize-printer" <<'INITIALIZE'
+#!/bin/bash
+set -euo pipefail
+SOCKET="/Library/Application Support/HP1020Printer/control.sock"
+for _ in $(/usr/bin/seq 1 10); do [[ -S "$SOCKET" ]] && break; /bin/sleep 1; done
+if [[ ! -S "$SOCKET" ]]; then echo "HP1020 后台服务未运行，或控制接口尚未就绪。" >&2; exit 1; fi
+RESPONSE="$(printf 'INITIALIZE\n' | /usr/bin/nc -U -w 30 "$SOCKET" 2>&1)" || { echo "$RESPONSE" >&2; exit 1; }
+case "$RESPONSE" in
+  OK:*) echo "打印机固件已重新初始化。" ;;
+  *) echo "$RESPONSE" >&2; exit 1 ;;
+esac
+INITIALIZE
+chmod 0755 "$BIN/initialize-printer"
+bash -n "$BIN/initialize-printer"
 
 # Finder-launchable uninstaller. The user chooses whether to preserve
 # the protected network target and PAPPL state before authorizing removal.
@@ -375,6 +390,7 @@ PAYLOAD_LIST="$(pkgutil --payload-files "$ROOT/.build/HP1020-Printer-Application
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/firmware/hp1020.acl'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/lib/libpappl.1.dylib'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/bin/configure-network-printer'
+printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/bin/initialize-printer'
 printf '%s\\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/uninstall.command'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Applications/HP1020 Printer Utility.app/Contents/MacOS/HP1020PrinterUtility'
 ! printf '%s\n' "$PAYLOAD_LIST" | grep -q 'network-host.conf'

@@ -9,11 +9,16 @@
 #include <cups/raster.h>
 #include <cups/http.h>
 #include <sys/socket.h>
+#include <sys/un.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <time.h>
 
 #include "hp1020_ffi.h"
 
 #include <errno.h>
 #include <stdint.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,6 +38,8 @@ typedef struct {
 
 static char g_acl_path[1024];
 static char g_network_config_path[1024];
+static char g_control_socket_path[sizeof(((struct sockaddr_un *)0)->sun_path)];
+static atomic_bool g_control_server_ready = ATOMIC_VAR_INIT(false);
 static bool read_network_config(const char *path, char *host, size_t host_size, uint16_t *port);
 
 static bool
@@ -408,6 +415,52 @@ read_network_config(const char *path, char *host, size_t host_size, uint16_t *po
   return true;
 }
 
+static void *control_server_thread(void *unused) {
+  (void)unused;
+  int server_fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  if (server_fd < 0) { fprintf(stderr, "HP1020: control socket create failed: %s\n", strerror(errno)); return NULL; }
+  struct sockaddr_un address; memset(&address, 0, sizeof(address)); address.sun_family = AF_UNIX;
+  snprintf(address.sun_path, sizeof(address.sun_path), "%s", g_control_socket_path); unlink(address.sun_path);
+  socklen_t address_length = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + strlen(address.sun_path) + 1);
+  if (bind(server_fd, (struct sockaddr *)&address, address_length) != 0 || chmod(address.sun_path, 0600) != 0 || listen(server_fd, 4) != 0) {
+    fprintf(stderr, "HP1020: control socket bind failed: %s\n", strerror(errno)); close(server_fd); unlink(address.sun_path); return NULL;
+  }
+  atomic_store_explicit(&g_control_server_ready, true, memory_order_release);
+  fprintf(stderr, "HP1020: local reinitialize control socket ready\n");
+  for (;;) {
+    int client_fd = accept(server_fd, NULL, NULL); if (client_fd < 0) { if (errno == EINTR) continue; continue; }
+    uid_t peer_uid = (uid_t)-1; gid_t peer_gid = (gid_t)-1; char command[64] = {0};
+    ssize_t count = read(client_fd, command, sizeof(command) - 1);
+    if (getpeereid(client_fd, &peer_uid, &peer_gid) != 0 || (peer_uid != 0 && peer_uid != geteuid())) {
+      dprintf(client_fd, "ERROR: administrator authorization required\n");
+    } else if (count > 0 && !strncmp(command, "INITIALIZE", 10)) {
+      char host[256]; uint16_t port = 9100;
+      if (!read_network_config(g_network_config_path, host, sizeof(host), &port)) dprintf(client_fd, "ERROR: printer target is not configured\n");
+      else {
+        int status = hp1020_initialize_printer(host, port, g_acl_path);
+        if (status == 0) { fprintf(stderr, "HP1020: firmware manually reinitialized for %s:%u\n", host, port); dprintf(client_fd, "OK: printer firmware initialized\n"); }
+        else { fprintf(stderr, "HP1020: manual firmware initialization failed (%d)\n", status); dprintf(client_fd, "ERROR: firmware initialization failed (%d)\n", status); }
+      }
+    } else dprintf(client_fd, "ERROR: unsupported control command\n");
+    close(client_fd);
+  }
+  return NULL;
+}
+static bool start_control_server(const char *state_dir) {
+  pthread_t thread;
+  int n = snprintf(g_control_socket_path, sizeof(g_control_socket_path), "%s/control.sock", state_dir);
+  if (n < 0 || (size_t)n >= sizeof(g_control_socket_path)) return false;
+  atomic_store_explicit(&g_control_server_ready, false, memory_order_relaxed);
+  if (pthread_create(&thread, NULL, control_server_thread, NULL) != 0) return false;
+  pthread_detach(thread);
+  // Do not advertise startup as complete until bind/listen has succeeded.
+  const struct timespec pause = { 0, 100000000 };
+  for (unsigned i = 0; i < 50; i++) {
+    if (atomic_load_explicit(&g_control_server_ready, memory_order_acquire)) return true;
+    nanosleep(&pause, NULL);
+  }
+  return false;
+}
 static bool
 add_usb_device(const char *device_info, const char *device_uri,
                const char *device_id, void *data)
@@ -531,6 +584,10 @@ main(int argc, char *argv[])
   if (!papplSystemFindPrinter(system, NULL, 0, NULL)) {
     fprintf(stderr, "HP1020: no printer configured. Open HP1020 Printer Utility to add the network printer.\n");
   }
+
+  // A root-owned local socket allows the Utility to force firmware reload.
+  // The Rust mutex serializes reinitialization with complete print streams.
+  if (!start_control_server(state_dir)) fprintf(stderr, "HP1020: manual reinitialize control unavailable\n");
 
   // No web interface or setup page is enabled. macOS connects to the local
   // IPP Everywhere endpoint through System Settings -> Printers & Scanners.

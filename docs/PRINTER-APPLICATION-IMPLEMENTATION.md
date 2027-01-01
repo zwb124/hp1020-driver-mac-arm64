@@ -1,5 +1,13 @@
 # Printer Application implementation status
 
+## Version 0.4.5 — firmware lifecycle and job serialization
+
+- Firmware is loaded on the first network print after the Printer Application starts, then reused for later jobs in that process.
+- A Rust transport mutex serializes firmware download and each complete ZjStream send operation.
+- A root-owned local Unix-domain control socket supports immediate firmware reload from the SwiftUI utility.
+- Service restart, target change, initialization failure, and partial print-stream failure invalidate cached initialization.
+- Use manual reinitialization after printer power cycling or a printer-side controller reset.
+
 ## Released version 0.4.4 — hardware validated
 
 - Native SwiftUI setup utility configures the CM428 (or another RAW TCP print server) IPv4 address and port.
