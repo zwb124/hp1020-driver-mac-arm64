@@ -3,8 +3,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
-[[ "$VERSION" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]
-CARGO_VERSION="$(sed -n 's/^version="\\([^"]*\\)"/\\1/p' Cargo.toml | head -n 1)"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+CARGO_VERSION="$(sed -n 's/^version="\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
 [[ "$CARGO_VERSION" == "$VERSION" ]] || { echo "Version mismatch: Cargo.toml=$CARGO_VERSION, VERSION=$VERSION" >&2; exit 2; }
 T="aarch64-apple-darwin"
 cargo build --release --target "$T"
