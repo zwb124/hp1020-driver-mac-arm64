@@ -5,7 +5,7 @@ A native Apple Silicon IPP Printer Application for HP LaserJet 1020 / 1020 Plus 
 ## Release status
 
 - **Current release: 0.4.5 (2027-01-01).**
-- **Hardware validation completed:** the user confirmed successful physical printing on an Apple Silicon Mac through a UGREEN CM428 to an HP LaserJet 1020 Plus after configuring the correct printer-server address.
+- **0.4.4 hardware validation completed:** physical printing was confirmed on an Apple Silicon Mac through a UGREEN CM428 to an HP LaserJet 1020 Plus. Version 0.4.5 adds firmware caching and job serialization; its physical two-job validation is pending.
 - The 0.4.5 release includes the native setup utility, stable local IPP queue, protected configurable network target, launchd registration fix, and bundled uninstall command.
 - The installer is ad-hoc signed and is not Developer ID signed/notarized. macOS may require the user to approve opening the utility or installer.
 

@@ -164,8 +164,8 @@ pub unsafe extern "C" fn hp1020_send_job(host: *const c_char, port: u16, acl_pat
             if status != 0 { *state = None; return status; }
             *state = Some(key);
         }
-        let address = match (host, port).to_socket_addrs().ok().and_then(|mut a| a.next()) { Some(v) => v, None => return -2 };
-        let mut socket = match TcpStream::connect_timeout(&address, Duration::from_secs(10)) { Ok(v) => v, Err(_) => return -7 };
+        let address = match (host, port).to_socket_addrs().ok().and_then(|mut a| a.next()) { Some(v) => v, None => { *state = None; return -2; } };
+        let mut socket = match TcpStream::connect_timeout(&address, Duration::from_secs(10)) { Ok(v) => v, Err(_) => { *state = None; return -7; } };
         if socket.set_write_timeout(Some(Duration::from_secs(180))).is_err() { *state = None; return -8; }
         let job = slice::from_raw_parts(data, length);
         if socket.write_all(job).is_err() || socket.flush().is_err() || socket.shutdown(std::net::Shutdown::Write).is_err() { *state = None; return -9; }
