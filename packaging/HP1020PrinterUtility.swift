@@ -54,6 +54,13 @@ struct PrinterSetupView: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(busy || !connectionPassed)
             }
+            HStack {
+                Button("重新初始化打印机") { Task { await reinitializePrinter() } }
+                    .disabled(busy)
+                Text("打印机断电重启或固件状态异常后使用。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             Divider()
             Label(status, systemImage: connectionPassed ? "checkmark.circle.fill" : "info.circle")
                 .foregroundStyle(connectionPassed ? Color.green : Color.secondary)
@@ -140,6 +147,41 @@ struct PrinterSetupView: View {
         } else {
             status = result.message
             connectionPassed = false
+        }
+    }
+
+    @MainActor
+    private func reinitializePrinter() async {
+        busy = true
+        status = "正在请求后台服务重新加载打印机固件（约需 5 秒）…"
+        let result = await Task.detached(priority: .userInitiated) { Self.runPrivilegedInitializer() }.value
+        busy = false
+        status = result.message
+        if !result.success { connectionPassed = false }
+    }
+
+    nonisolated private static func runPrivilegedInitializer() -> (success: Bool, message: String) {
+        let script = """
+        on run
+            set helperPath to "/Library/Printers/HP1020Printer/bin/initialize-printer"
+            do shell script helperPath with administrator privileges
+        end run
+        """
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        process.arguments = ["-e", script]
+        process.standardOutput = output
+        process.standardError = output
+        do {
+            try process.run()
+            process.waitUntilExit()
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            let message = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if process.terminationStatus == 0 { return (true, message.isEmpty ? "打印机固件已重新初始化。" : message) }
+            return (false, message.isEmpty ? "重新初始化失败。请确认后台服务正在运行并已配置打印机。" : message)
+        } catch {
+            return (false, "无法启动系统授权程序：\\(error.localizedDescription)")
         }
     }
 
