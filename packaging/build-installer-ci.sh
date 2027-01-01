@@ -73,6 +73,7 @@ cat > "$BIN/initialize-printer" <<'INITIALIZE'
 #!/bin/bash
 set -euo pipefail
 SOCKET="/Library/Application Support/HP1020Printer/control.sock"
+for _ in $(/usr/bin/seq 1 10); do [[ -S "$SOCKET" ]] && break; /bin/sleep 1; done
 if [[ ! -S "$SOCKET" ]]; then echo "HP1020 后台服务未运行，或控制接口尚未就绪。" >&2; exit 1; fi
 RESPONSE="$(printf 'INITIALIZE\n' | /usr/bin/nc -U -w 30 "$SOCKET" 2>&1)" || { echo "$RESPONSE" >&2; exit 1; }
 case "$RESPONSE" in

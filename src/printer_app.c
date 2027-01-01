@@ -11,6 +11,8 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <pthread.h>
+#include <stdatomic.h>
+#include <time.h>
 
 #include "hp1020_ffi.h"
 
@@ -37,6 +39,7 @@ typedef struct {
 static char g_acl_path[1024];
 static char g_network_config_path[1024];
 static char g_control_socket_path[sizeof(((struct sockaddr_un *)0)->sun_path)];
+static atomic_bool g_control_server_ready = ATOMIC_VAR_INIT(false);
 static bool read_network_config(const char *path, char *host, size_t host_size, uint16_t *port);
 
 static bool
@@ -422,6 +425,7 @@ static void *control_server_thread(void *unused) {
   if (bind(server_fd, (struct sockaddr *)&address, address_length) != 0 || chmod(address.sun_path, 0600) != 0 || listen(server_fd, 4) != 0) {
     fprintf(stderr, "HP1020: control socket bind failed: %s\n", strerror(errno)); close(server_fd); unlink(address.sun_path); return NULL;
   }
+  atomic_store_explicit(&g_control_server_ready, true, memory_order_release);
   fprintf(stderr, "HP1020: local reinitialize control socket ready\n");
   for (;;) {
     int client_fd = accept(server_fd, NULL, NULL); if (client_fd < 0) { if (errno == EINTR) continue; continue; }
@@ -443,10 +447,19 @@ static void *control_server_thread(void *unused) {
   return NULL;
 }
 static bool start_control_server(const char *state_dir) {
-  pthread_t thread; int n = snprintf(g_control_socket_path, sizeof(g_control_socket_path), "%s/control.sock", state_dir);
+  pthread_t thread;
+  int n = snprintf(g_control_socket_path, sizeof(g_control_socket_path), "%s/control.sock", state_dir);
   if (n < 0 || (size_t)n >= sizeof(g_control_socket_path)) return false;
+  atomic_store_explicit(&g_control_server_ready, false, memory_order_relaxed);
   if (pthread_create(&thread, NULL, control_server_thread, NULL) != 0) return false;
-  pthread_detach(thread); return true;
+  pthread_detach(thread);
+  // Do not advertise startup as complete until bind/listen has succeeded.
+  const struct timespec pause = { 0, 100000000 };
+  for (unsigned i = 0; i < 50; i++) {
+    if (atomic_load_explicit(&g_control_server_ready, memory_order_acquire)) return true;
+    nanosleep(&pause, NULL);
+  }
+  return false;
 }
 static bool
 add_usb_device(const char *device_info, const char *device_uri,

@@ -3,7 +3,7 @@
 //! A single opaque job owns a ZjStream writer. PAPPL supplies one monochrome
 //! page at a time; the completed job buffer is handed back to the C transport.
 
-use crate::zjs::{self, JobOptions, PageInfo, Writer};
+use crate::zjs::{JobOptions, PageInfo, Writer};
 use std::{
     ffi::{c_char, c_void, CStr},
     panic::{catch_unwind, AssertUnwindSafe},
