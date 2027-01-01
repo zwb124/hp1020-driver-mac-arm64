@@ -17,4 +17,4 @@ install -m 0755 packaging/configure-printer.sh "$P/Library/Printers/hp1020/confi
 install -m 0755 packaging/uninstall.sh "$P/Library/Printers/hp1020/uninstall.sh"
 install -m 0755 packaging/postinstall "$S/postinstall"
 mkdir -p dist
-pkgbuild --root "$P" --scripts "$S" --identifier io.github.zwb124.hp1020-driver-mac-arm64 --version 0.2.0 --install-location / --ownership recommended dist/HP-LaserJet-1020-ARM64-0.2.0.pkg
+pkgbuild --root "$P" --scripts "$S" --identifier io.github.zwb124.hp1020-driver-mac-arm64 --version 0.4.6 --install-location / --ownership recommended dist/HP-LaserJet-1020-ARM64-0.4.6.pkg

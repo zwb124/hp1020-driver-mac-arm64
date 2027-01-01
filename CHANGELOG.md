@@ -4,6 +4,8 @@
 
 - Add a custom macOS app icon to HP1020 Printer Utility, featuring the HP LaserJet 1020 printer and a settings gear.
 - Bundle the generated AppIcon.icns in the Utility app and installer package.
+- Display the Utility version in the app window, sourced directly from CFBundleShortVersionString.
+- Align the app bundle, Rust crate, installer, legacy package script, CI artifact and documentation version metadata at 0.4.6.
 
 Installer: `HP1020-Printer-Application-0.4.6-arm64.pkg`
 

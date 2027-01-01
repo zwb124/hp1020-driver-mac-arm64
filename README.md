@@ -4,14 +4,14 @@ A native Apple Silicon IPP Printer Application for HP LaserJet 1020 / 1020 Plus 
 
 ## Release status
 
-- **Current release: 0.4.5 (2027-01-01).**
+- **Current release: 0.4.6 (2027-01-01).**
 - **0.4.4 hardware validation completed:** physical printing was confirmed on an Apple Silicon Mac through a UGREEN CM428 to an HP LaserJet 1020 Plus. Version 0.4.5 adds firmware caching and job serialization; its physical two-job validation is pending.
-- The 0.4.5 release includes the native setup utility, stable local IPP queue, protected configurable network target, launchd registration fix, and bundled uninstall command.
+- The 0.4.6 release includes the native setup utility, stable local IPP queue, protected configurable network target, launchd registration fix, and bundled uninstall command.
 - The installer is ad-hoc signed and is not Developer ID signed/notarized. macOS may require the user to approve opening the utility or installer.
 
 ## Download and installation
 
-Download `HP1020-Printer-Application-0.4.5-arm64.pkg` from the GitHub Releases page and open it on an Apple Silicon Mac.
+Download `HP1020-Printer-Application-0.4.6-arm64.pkg` from the GitHub Releases page and open it on an Apple Silicon Mac.
 
 1. Install the package.
 2. Open **Applications → HP1020 Printer Utility**.
