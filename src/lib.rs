@@ -3,7 +3,6 @@
 pub mod firmware;
 pub mod ffi;
 pub mod jbig;
-pub mod raster;
 pub mod zjs;
 
 /// Local time as `YYYYmmddHHMMSS`, the format the PJL job attribute uses.

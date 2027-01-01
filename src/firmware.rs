@@ -2,7 +2,7 @@
 //!
 //! This mirrors the ACL branch of foo2zjs' arm2hpdl: emit the PJL ACL
 //! language selector, the 8-byte HP download header, the original ACL bytes,
-//! and UEL. The firmware itself is not redistributed by this project.
+//! and UEL. The ACL payload is bundled by the macOS installer from a pinned external source; its rights are separate from this GPL-licensed code.
 use std::io;
 
 const UEL: &[u8] = b"\x1b%-12345X";

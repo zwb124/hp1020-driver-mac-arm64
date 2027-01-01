@@ -1,90 +1,79 @@
-# Printer Application migration and configuration plan
+# PAPPL Printer Application — product architecture
 
-## Goal
+## Scope
 
-Use a standalone ARM64 IPP Everywhere Printer Application for HP LaserJet 1020 / 1020 Plus. The installer must never contain or assume a physical printer IP address. Users configure the CM428 (or another RAW TCP print server) after installation, and can change its address later without reinstalling the package or recreating the macOS queue.
+This repository has one product architecture: the native ARM64 PAPPL Printer Application. The former standalone CUPS PPD/filter/backend implementation, its command-line binaries, build scripts, and migration/fallback documentation are removed. Do not reintroduce a second driver architecture.
 
-## Architecture
+## Runtime architecture
 
-    macOS print dialog
-          |
-          | IPP Everywhere: 127.0.0.1:8631
-          v
-    PAPPL Printer Application
-          |
-          | stable PAPPL device URI: hp1020://primary
-          | reads current host/port for each job
-          v
-    HP1020 transport + Rust raster/JBIG1/ZjStream engine
-          |
-          | ACL firmware session, then separate ZjStream session
-          v
-    CM428 RAW TCP endpoint: user-configured IPv4:port
-          |
-          v
-    HP LaserJet 1020 / 1020 Plus
+```
+macOS print dialog
+      |
+      | IPP Everywhere: 127.0.0.1:8631
+      v
+PAPPL Printer Application
+      |
+      | stable device URI: hp1020://primary
+      | reads current target from protected config
+      v
+Rust FFI + ZjStream / JBIG1 engine
+      |
+      | ACL firmware session, then separate ZjStream session
+      v
+User-configured RAW TCP print server
+      |
+      v
+HP LaserJet 1020 / 1020 Plus
+```
 
-The SwiftUI setup utility tests the selected TCP endpoint, then invokes a fixed root-owned helper through the macOS administrator authorization dialog. The helper atomically writes the protected configuration, restarts the service, and creates or updates the local driverless IPP queue.
+The SwiftUI Utility tests the selected TCP endpoint and invokes a fixed root-owned helper using macOS administrator authorization. The helper atomically writes the target, restarts the LaunchDaemon, and creates or updates the local driverless IPP queue.
 
-## Non-negotiable configuration properties
+## Configuration invariants
 
-1. No physical printer IP is compiled into the binary, package scripts, launchd plist, or initial configuration.
-2. Fresh installation creates no physical-printer queue. The user must enter the address after installation.
-3. The macOS CUPS queue always targets the local IPP URI ipp://127.0.0.1:8631/ipp/print.
-4. The PAPPL device URI is stable (hp1020://primary) and does not contain the CM428 IP.
-5. The actual host and port are read from a root-owned configuration file for every print job.
-6. Changing the host/port does not change the local IPP URI or the stable PAPPL device URI. The existing macOS queue therefore remains valid.
-7. A marker file records that the user has configured the device. Subsequent package upgrades preserve the user's configuration, PAPPL state, and CUPS queue. The one-time migration from earlier builds removes the baked-in default target.
-8. The configuration helper is local and administrator-authorized; no network-accessible setup web page is enabled.
+1. No physical printer IP is compiled into the executable, package scripts, launchd plist, or initial configuration.
+2. A fresh install creates no physical-printer queue; the user configures the target after installation.
+3. The macOS queue uses `ipp://127.0.0.1:8631/ipp/print`.
+4. The PAPPL device URI remains `hp1020://primary`.
+5. The current host and port are read from a root-owned configuration file for each job.
+6. Changing the target does not change the local IPP URI or require queue recreation.
+7. Upgrades stop the current service before replacing its executable and libraries, while preserving the user's current configuration, PAPPL state, and queue.
+8. The helper is local and administrator-authorized; no network configuration web interface is exposed.
 
-## UI workflow
+## Service lifecycle
 
-- Install the package.
-- Open Applications → HP1020 Printer Utility.
-- Enter the CM428 IPv4 address and RAW TCP port (default 9100).
-- Test TCP connectivity.
-- Save and add; approve the macOS administrator prompt.
-- The helper writes configuration, restarts PAPPL, and creates/updates the driverless queue.
-- For an IP change, repeat the same steps with the new address. No reinstall or queue deletion is required.
+- LaunchDaemon: `com.zwb124.hp1020-printer-app`.
+- Runtime payload: `/Library/Printers/HP1020Printer`.
+- Persistent state/config: `/Library/Application Support/HP1020Printer`.
+- Utility helper validates host and port, writes config atomically, boots out the loaded service if present, enables and bootstraps it, then kickstarts it.
+- Complete uninstall removes the Utility, payload, service, queue, persistent state and known obsolete CUPS driver files.
+- Preserve-state uninstall removes the application/service but keeps the current PAPPL configuration and state.
+- No migration or runtime fallback to the former CUPS driver is supported.
 
-## Security
+## Firmware and transport
 
-- The config file is root-owned and mode 0600.
-- The helper validates the host and port independently of the UI.
-- The app passes host and port as separate AppleScript arguments; shell arguments are quoted by AppleScript.
-- The IPP listener binds only to loopback.
-- The service does not expose a remote configuration API.
-- The package is currently an ad-hoc signed engineering build; Developer ID signing and notarization remain separate release work.
+The first network print after service startup downloads Apple ACL firmware in a dedicated TCP session, closes that session, waits for the printer to initialize, then opens a new RAW TCP session for the complete ZjStream job. A Rust mutex serializes initialization and complete print streams. Later jobs reuse initialized firmware state until service restart, target change, initialization failure, or a partial stream failure invalidates it.
 
-## Device transport
+The ACL firmware is a separate third-party payload and is not covered by the GPL license for the project's adapted source code. See `NOTICE`.
 
-1. Resolve current target host/port from the protected config at job-send time.
-2. Send Apple ACL firmware in its dedicated TCP session.
-3. Close that session and wait for printer initialization.
-4. Open a fresh RAW TCP session and send the complete ZjStream job.
-5. Treat short writes, connection errors, and timeouts as job failures.
+## Security and compatibility
+
+- Config file is root-owned and mode 0600.
+- Host and port are validated in the privileged helper, not only in the UI.
+- IPP listener binds to loopback.
+- No remote configuration endpoint is enabled.
+- Current target is Apple Silicon and macOS 13+; each future macOS release needs validation.
+- Package and Utility are ad-hoc signed and not notarized.
 
 ## Validation gates
 
-- Native SwiftUI app compiles for arm64 on the macOS CI runner.
-- Fresh package contains no network-host.conf and no default CM428 IP.
-- Service starts on first install with no physical printer target and no network printer queue.
-- Setup utility TCP test correctly handles reachable and unreachable endpoints.
-- Administrator-authorized helper writes the config atomically and starts/restarts the service.
-- CUPS queue is created using IPP Everywhere and targets localhost only.
-- Change the physical host/port and verify that the queue URI stays unchanged while a new print job reaches the new address.
-- Verify configuration and queue survive Mac restart and package upgrade.
-- Physically print a test page, multi-page document, and repeat job after printer power cycle through the CM428.
-- Do not mark a new version hardware validated until the user confirms actual paper output.
+- Rust library tests pass for `aarch64-apple-darwin`.
+- PAPPL starts with no configured target and answers local IPP requests.
+- Installer payload contains the PAPPL executable, required runtime libraries, firmware payload, Utility, and LaunchDaemon plist.
+- Installer scripts are syntactically valid and the runner can install/uninstall the package.
+- Utility configuration updates the target and restarts an already-loaded LaunchDaemon safely.
+- Queue URI remains local after target changes.
+- Physical test pages, multi-page documents, repeated jobs, and printer power-cycle recovery are verified on actual hardware. Do not claim hardware validation from CI alone.
 
-## Known validated foundation
+## Current baseline
 
-Version 0.3.8 was physically tested by the user on an Apple Silicon Mac through a UGREEN CM428 to an HP LaserJet 1020 Plus. This is the known-good print-engine foundation. Version 0.4.3 remains an engineering target until its new configuration and queue lifecycle pass the validation gates above.
-
-
-## 0.4.4 release validation record (2026-12-31)
-
-- User-confirmed physical print test passed on Apple Silicon + UGREEN CM428 + HP LaserJet 1020 Plus.
-- The correct configured print-server target is the CM428 address entered in HP1020 Printer Utility; the package itself contains no fixed IP.
-- LaunchDaemon registration fix explicitly enables the service before bootstrap.
-- CI package-install integration check is included in the workflow and must pass for the release artifact.
+Version 0.4.5 has a user-confirmed two-consecutive-page hardware test. Version 0.4.7 changes project architecture cleanup and installer lifecycle, not the core JBIG1/ZjStream print engine; the 0.4.7 installer still requires target-Mac verification.

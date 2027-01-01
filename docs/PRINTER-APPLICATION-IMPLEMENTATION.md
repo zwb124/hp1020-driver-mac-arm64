@@ -1,31 +1,32 @@
-# Printer Application implementation status
+# PAPPL Printer Application implementation status
 
-## Version 0.4.5 — firmware lifecycle and job serialization
+## Current version: 0.4.7
 
-- Firmware is loaded on the first network print after the Printer Application starts, then reused for later jobs in that process.
-- A Rust transport mutex serializes firmware download and each complete ZjStream send operation.
-- A root-owned local Unix-domain control socket supports immediate firmware reload from the SwiftUI utility.
-- Service restart, target change, initialization failure, and partial print-stream failure invalidate cached initialization.
-- Use manual reinitialization after printer power cycling or a printer-side controller reset.
+The PAPPL Printer Application is the only supported product. The legacy CUPS PPD, filter, backend, Rust command-line programs, and their packaging/build workflow have been removed. The former Rust CUPS raster parser was used only by the deleted filter and has also been removed. The Rust JBIG1, ZjStream, firmware framing, and FFI transport modules remain because the PAPPL adapter uses them directly.
 
-## Released version 0.4.4 — hardware validated
+## Runtime components
 
-- Native SwiftUI setup utility configures the CM428 (or another RAW TCP print server) IPv4 address and port.
-- The package contains no `network-host.conf`, sample IP, or preconfigured physical-printer queue.
-- On save, the utility invokes a fixed root-owned helper through the standard macOS administrator authorization dialog. Host and port are validated again by the helper.
-- The helper atomically writes the protected configuration, enables and restarts the launchd Printer Application, and creates or updates the driverless CUPS queue at `ipp://127.0.0.1:8631/ipp/print`.
-- PAPPL uses the stable device URI `hp1020://primary`; each print job resolves the current host and port from the protected configuration file.
-- The local IPP listener binds only to loopback. No network-accessible setup web page is enabled.
-- Installer includes a launchable uninstaller with complete removal and preserve-user-state modes.
-- LaunchDaemon installation explicitly enables the service before bootstrap and prepares the state directory and log file.
-- **Physical validation passed:** the user confirmed actual printing on an Apple Silicon Mac through a UGREEN CM428 to an HP LaserJet 1020 Plus on 2026-12-31.
+- PAPPL 1.4.10 provides the IPP Everywhere Printer Application.
+- `src/printer_app.c` receives monochrome PWG raster pages through PAPPL callbacks.
+- Rust FFI owns the ZjStream job and delegates page encoding to the JBIG1/ZjStream engine.
+- The network transport loads ACL firmware on demand and serializes initialization with complete print streams.
+- SwiftUI HP1020 Printer Utility configures the physical RAW TCP endpoint and supports manual firmware reinitialization.
+- A root-owned LaunchDaemon runs the Printer Application on loopback IPP port 8631.
+
+## Installer lifecycle
+
+- Fresh install starts the service without a configured physical printer or pre-created physical queue.
+- Upgrade preinstall stops the existing canonical LaunchDaemon before payload replacement; it does not perform a legacy migration.
+- The Utility's privileged configuration helper atomically updates the network target, stops an already-loaded service, enables and bootstraps the plist, kickstarts the service, and ensures the local IPP Everywhere queue exists.
+- Complete uninstall removes the application, service, queue, persistent state, and known obsolete CUPS driver remnants.
+- Preserve-state uninstall removes the application and service but retains the current PAPPL network target and state.
+
+## Validation status
+
+- 0.4.5 print-engine baseline: user confirmed two consecutive physical test pages.
+- 0.4.6 Utility icon and bundle version: verified by the CI packaging checks.
+- 0.4.7: source cleanup and installer lifecycle changes are awaiting the unified main-branch CI build and target-Mac installation test.
 
 ## Release limitations
 
-- Installer and app are ad-hoc signed, not Developer ID signed/notarized. macOS may require explicit user approval.
-- Compatibility with future macOS releases must be verified on those releases.
-- The legacy CUPS PPD/filter/backend driver remains a separate fallback and is not removed by installing this Printer Application.
-
-## Build and CI validation
-
-The GitHub Actions workflow builds on a native Apple Silicon macOS runner, tests the Rust engine, builds PAPPL and the SwiftUI utility, validates the package payload and dynamic libraries, runs IPP smoke tests, then installs the package and verifies LaunchDaemon registration and the local IPP listener.
+The installer and Utility are ad-hoc signed, not Developer ID signed or notarized. CI can validate compilation, package contents, LaunchDaemon startup, and IPP protocol behavior, but only the user can confirm physical paper output on the target printer.

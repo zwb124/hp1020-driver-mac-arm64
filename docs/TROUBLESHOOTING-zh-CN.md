@@ -1,46 +1,49 @@
-# HP1020 Printer Application 0.4.3：故障排查
+# HP1020 Printer Application 0.4.7：故障排查
 
-## 一次性收集状态
+## 收集状态
 
-    sudo launchctl print system/com.zwb124.hp1020-printer-app
-    lpstat -t
-    lpstat -v
-    nc -vz 127.0.0.1 8631
-    tail -n 200 /var/log/hp1020-printer-app.log
+```bash
+sudo launchctl print system/com.zwb124.hp1020-printer-app
+lpstat -t
+lpstat -v
+nc -vz 127.0.0.1 8631
+tail -n 200 /var/log/hp1020-printer-app.log
+```
 
-## 配置工具无法连接 CM428
+## Utility 无法连接打印服务器
 
-- 确认填写的是 CM428 当前 IPv4 地址，而不是 Mac 的地址。
-- 确认 RAW TCP 端口为 9100（除非打印服务器设置了其他端口）。
-- 确认 Mac 与 CM428 网络可达。
-- 在终端执行 nc -vz CM428_IP 9100，将 CM428_IP 替换为实际地址。
+- 确认输入的是网络打印服务器的 IPv4 地址，而不是 Mac 的地址。
+- 确认 RAW TCP 端口通常为 9100。
+- 确认打印服务器已开机，且 Mac 可以访问该地址和端口。
 
-## 保存配置后没有添加系统打印机
+## 保存后没有出现 macOS 打印机
 
-配置工具需要管理员授权。检查：
+配置需要管理员授权。检查后台服务：
 
-    sudo launchctl print system/com.zwb124.hp1020-printer-app
-    cat "/Library/Application Support/HP1020Printer/network-host.conf"
-    lpstat -t
+```bash
+sudo launchctl print system/com.zwb124.hp1020-printer-app
+nc -vz 127.0.0.1 8631
+lpstat -t
+```
 
-本机 IPP 服务应监听 127.0.0.1:8631。配置 helper 会等待 PAPPL 打印机资源就绪，再通过 lpadmin -m everywhere 创建或更新队列。
+本机 IPP 服务应监听 127.0.0.1:8631。Utility 的配置 helper 会重启 PAPPL 服务，并通过 IPP Everywhere 创建或更新 macOS 队列。
 
-## 修改 IP 后仍然无法打印
+如果重复保存配置，0.4.7 会先停止已加载的 LaunchDaemon，再重新 bootstrap，避免重复 bootstrap 导致 helper 中断。
 
-检查配置文件是否为新地址：
+## IPP 接受任务但没有实际出纸
 
-    sudo cat "/Library/Application Support/HP1020Printer/network-host.conf"
+HP LaserJet 1020 需要先加载 Apple ACL 固件，再通过独立 RAW TCP 会话发送 ZjStream。检查网络打印服务器、打印机电源和 USB 连接，并保留后台服务日志。IPP 成功只表示本机打印服务接受任务，不等于物理打印已完成。
 
-新地址会在每次打印任务开始时重新读取。macOS 队列 URI 应仍然是：
+## 打印机断电重启后无法打印
 
-    ipp://127.0.0.1:8631/ipp/print
+打开 HP1020 Printer Utility，点击「重新初始化打印机」。服务重启后会自动清除内存中的初始化状态，下一次打印也会重新加载固件。
 
-如果服务重启后仍不能工作，收集 launchd 状态、lpstat -t 和服务日志。
+## 卸载
 
-## 服务运行但没有实际出纸
+使用安装包内的：
 
-HP 1020 需要先发送 Apple ACL 固件，再通过独立 TCP 会话发送 ZjStream 打印数据。确认 CM428 的 RAW TCP 服务可达、打印机开机且 USB 连接正常。IPP 接受任务不代表物理打印已经完成。
+```
+/Library/Printers/HP1020Printer/uninstall.command
+```
 
-## 回滚
-
-0.4.3 尚未通过新的真实硬件测试前，保留 0.3.8 安装包。不要把 0.4.3 的 CI IPP 冒烟测试当成物理打印成功。
+彻底卸载会删除程序、服务、队列、配置和运行状态，并清理已知旧版 CUPS 驱动残留。保留配置卸载只保留新版 PAPPL 的配置和运行状态。

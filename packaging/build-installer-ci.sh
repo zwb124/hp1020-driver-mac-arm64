@@ -52,7 +52,8 @@ printf '%s:%s\n' "$HOST" "$PORT" > "$TMP_FILE"
 /bin/chmod 0600 "$TMP_FILE"
 /bin/mv -f "$TMP_FILE" "$CONFIG_FILE"
 /usr/bin/touch "$CONFIG_DIR/config-v1"
-/bin/launchctl print "system/$LABEL" >/dev/null 2>&1 || /bin/launchctl enable "system/$LABEL"
+/bin/launchctl bootout system "$PLIST" >/dev/null 2>&1 || true
+/bin/launchctl enable "system/$LABEL"
 /bin/launchctl bootstrap system "$PLIST"
 /bin/launchctl kickstart -k "system/$LABEL"
 ADDED=0
@@ -128,10 +129,7 @@ APPLESCRIPT
 fi
 
 echo "正在停止 HP1020 后台服务..."
-for label in \
-  "$LABEL" \
-  com.zwb124.hp1020-printer-app-0.4.1 \
-  com.zwb124.hp1020-printer-app-0.4.2; do
+for label in "$LABEL"; do
   /bin/launchctl bootout "system/$label" >/dev/null 2>&1 || true
 done
 
@@ -141,18 +139,13 @@ for queue in HP1020_Printer HP1020_Printer_Application HP_LaserJet_1020; do
 done
 
 echo "正在删除后台服务定义和应用程序..."
-for plist in \
-  /Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist \
-  /Library/LaunchDaemons/com.zwb124.hp1020-printer-app-0.4.1.plist \
-  /Library/LaunchDaemons/com.zwb124.hp1020-printer-app-0.4.2.plist; do
+for plist in /Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist; do
   /bin/rm -f "$plist"
 done
 /bin/rm -rf "/Applications/HP1020 Printer Utility.app"
 
 for path in \
   /Library/Printers/HP1020Printer \
-  /Library/Printers/HP1020Printer-0.4.1 \
-  /Library/Printers/HP1020Printer-0.4.2 \
   /Library/Printers/hp1020 \
   "/Library/Printers/PPDs/Contents/Resources/HP LaserJet 1020 Network.ppd"; do
   /bin/rm -rf "$path"
@@ -161,8 +154,6 @@ done
 
 if [[ "$MODE" == "1" ]]; then
   /bin/rm -rf "$CONFIG_DIR" \
-    "/Library/Application Support/HP1020Printer-0.4.1" \
-    "/Library/Application Support/HP1020Printer-0.4.2" \
     "/Library/Caches/com.zwb124.hp1020-printer-app" \
     "/Library/Preferences/com.zwb124.hp1020-printer-app"
 else
@@ -193,7 +184,7 @@ UTILITY="$ROOT/.build/HP1020 Printer Utility.app"
 mkdir -p "$PKGROOT/Applications"
 ditto "$UTILITY" "$PKGROOT/Applications/HP1020 Printer Utility.app"
 codesign --verify --deep --strict "$PKGROOT/Applications/HP1020 Printer Utility.app"
-! grep -R "10.164.16.91" "$PKGROOT"
+! grep -R -E "10\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}" "$PKGROOT"
 
 # Bundle the exact ACL firmware as a package payload; never source it from the target Mac.
 FW_REPO="$ROOT/.build/hp1020-firmware-source"
@@ -210,7 +201,9 @@ cat > "$APPROOT/FIRMWARE-NOTICE.txt" <<'NOTICE'
 HP LaserJet 1020 ACL initialization firmware.
 Bundled from anxkhn/hp1020-driver-mac, pinned source commit
 f9d2f7e2a22b7bfb80d4cb51e42de61c88f7dfdc (hp1020.acl).
-All rights remain with the respective original rights holders.
+This firmware is separate from the GPL-licensed project source.
+Its copyright and redistribution terms are determined by its rights holders;
+this notice does not grant a separate license.
 NOTICE
 chmod 0644 "$APPROOT/FIRMWARE-NOTICE.txt"
 
@@ -240,6 +233,7 @@ cat > "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist" <<EOF
 EOF
 chmod 0644 "$PKGROOT/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist"
 
+rm -rf "$SCRIPTS"
 mkdir -p "$SCRIPTS"
 cat > "$SCRIPTS/postinstall" <<'POST'
 #!/bin/bash
@@ -287,87 +281,16 @@ chmod 0755 "$SCRIPTS/postinstall"
 cat > "$SCRIPTS/preinstall" <<'PRE'
 #!/bin/bash
 set -euo pipefail
-CONFIG_DIR="/Library/Application Support/HP1020Printer"
+# Stop the current PAPPL service before replacing its executable and libraries.
 PLIST="/Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist"
-if [ -f "$CONFIG_DIR/config-v1" ]; then
-  # Normal upgrade: preserve the user's target, PAPPL state, and CUPS queue.
-  /bin/launchctl bootout system "$PLIST" >/dev/null 2>&1 || true
-else
-  # One-time migration from older builds whose installer embedded a default IP.
-  SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-  /bin/bash "$SCRIPT_DIR/uninstall-all.sh"
-fi
+/bin/launchctl bootout system "$PLIST" >/dev/null 2>&1 || true
 PRE
 chmod 0755 "$SCRIPTS/preinstall"
 
-cat > "$SCRIPTS/uninstall-all.sh" <<'UNINSTALL'
-#!/bin/bash
-set -euo pipefail
-if [[ "$(/usr/bin/id -u)" -ne 0 ]]; then
-  echo "Run this cleanup as root." >&2
-  exit 1
-fi
 
-# Stop every known Printer Application service, including the side-by-side
-# 0.4.2 test build and the canonical 0.3.8/canonical service.
-for label in \
-  com.zwb124.hp1020-printer-app \
-  com.zwb124.hp1020-printer-app-0.4.1 \
-  com.zwb124.hp1020-printer-app-0.4.2; do
-  /bin/launchctl bootout "system/$label" >/dev/null 2>&1 || true
-done
-
-# Remove only the queues owned by this HP1020 project.
-for queue in HP1020_Printer_Application HP_LaserJet_1020; do
-  /usr/sbin/lpadmin -x "$queue" >/dev/null 2>&1 || true
-done
-
-# Remove launchd definitions from all known layouts.
-for plist in \
-  /Library/LaunchDaemons/com.zwb124.hp1020-printer-app.plist \
-  /Library/LaunchDaemons/com.zwb124.hp1020-printer-app-0.4.1.plist \
-  /Library/LaunchDaemons/com.zwb124.hp1020-printer-app-0.4.2.plist; do
-  /bin/rm -f "$plist"
-done
-
-# Remove current and side-by-side Printer Application payloads/configuration.
-for path in \
-  /Library/Printers/HP1020Printer \
-  /Library/Printers/HP1020Printer-0.4.1 \
-  /Library/Printers/HP1020Printer-0.4.2 \
-  "/Library/Application Support/HP1020Printer" \
-  "/Library/Application Support/HP1020Printer-0.4.1" \
-  "/Library/Application Support/HP1020Printer-0.4.2" \
-  "/Library/Caches/com.zwb124.hp1020-printer-app" \
-  "/Library/Preferences/com.zwb124.hp1020-printer-app"; do
-  /bin/rm -rf "$path"
-done
-
-# Remove the older legacy CUPS PPD/filter/backend installation as requested.
-# These paths are specific to the previous HP1020 driver project.
-/bin/rm -rf /Library/Printers/hp1020
-/bin/rm -f "/Library/Printers/PPDs/Contents/Resources/HP LaserJet 1020 Network.ppd"
-/bin/rm -f /usr/libexec/cups/filter/rastertozjs || true
-/bin/rm -f /usr/libexec/cups/backend/hp1020net || true
-
-# Remove old runtime logs; postinstall creates fresh logs for 0.4.2.
-/bin/rm -f /var/log/hp1020-printer-app.log /var/log/hp1020-printer-app-install.log
-/bin/rm -f /var/log/hp1020-printer-app-0.4.1.log /var/log/hp1020-printer-app-0.4.1-install.log
-/bin/rm -f /var/log/hp1020-printer-app-0.4.2.log /var/log/hp1020-printer-app-0.4.2-install.log
-
-# Forget receipts only; this does not remove files by itself.
-while IFS= read -r receipt; do
-  /usr/sbin/pkgutil --forget "$receipt" >/dev/null 2>&1 || true
-done < <(/usr/sbin/pkgutil --pkgs | /usr/bin/grep -i hp1020 || true)
-
-echo "Previous HP1020 application, legacy CUPS files, queues, services and logs removed."
-UNINSTALL
-chmod 0755 "$SCRIPTS/uninstall-all.sh"
-bash -n "$SCRIPTS/preinstall" "$SCRIPTS/uninstall-all.sh"
 test -x "$SCRIPTS/postinstall"
 test -x "$SCRIPTS/preinstall"
-test -x "$SCRIPTS/uninstall-all.sh"
-bash -n "$SCRIPTS/postinstall" "$SCRIPTS/preinstall" "$SCRIPTS/uninstall-all.sh"
+bash -n "$SCRIPTS/postinstall" "$SCRIPTS/preinstall"
 bash -n "$APPROOT/uninstall.command"
 test -x "$APPROOT/uninstall.command"
 if grep -nE '^[[:space:]]*/usr/sbin/accept([[:space:]]|$)' "$SCRIPTS/postinstall"; then
