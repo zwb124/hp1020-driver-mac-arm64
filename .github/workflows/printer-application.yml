@@ -74,11 +74,12 @@ jobs:
       - name: Smoke-test fresh install with no configured printer
         run: |
           set -euxo pipefail
-          mkdir -p .build/unconfigured-state .build/unconfigured-home .build/ipp-smoke
+          UNCONFIGURED_STATE="/tmp/hp1020-unconfigured-state"
+          mkdir -p "$UNCONFIGURED_STATE" .build/unconfigured-home .build/ipp-smoke
           printf '20050309' > .build/ipp-smoke/hp1020.acl
           .build/bin/hp1020-printer-app \
             --acl "$PWD/.build/ipp-smoke/hp1020.acl" \
-            --state "$PWD/.build/unconfigured-state" \
+            --state "$UNCONFIGURED_STATE" \
             --network-config "$PWD/.build/no-such-network-config" \
             --ipp-port 8630 > .build/unconfigured-home/app.log 2>&1 &
           APP_PID=$!
@@ -90,7 +91,7 @@ jobs:
             sleep 1
           done
           test "$READY" = 1
-          for i in $(seq 1 10); do test -S "$PWD/.build/unconfigured-state/control.sock" && break; sleep 1; done
+          for i in $(seq 1 10); do test -S $UNCONFIGURED_STATE/control.sock && break; sleep 1; done
           test -S "$PWD/.build/unconfigured-state/control.sock"
           grep -q "no network target configured; no network queue will be created" .build/unconfigured-home/app.log
           grep -q "no printer configured" .build/unconfigured-home/app.log
@@ -98,10 +99,11 @@ jobs:
       - name: Smoke-test local IPP-only service
         run: |
           set -euxo pipefail
-          mkdir -p .build/ipp-smoke .build/ipp-smoke-state
+          IPP_STATE="/tmp/hp1020-ipp-smoke-state"
+          mkdir -p .build/ipp-smoke "$IPP_STATE"
           printf '20050309' > .build/ipp-smoke/hp1020.acl
           printf '127.0.0.1:9100\n' > .build/ipp-smoke/network-host.conf
-          .build/bin/hp1020-printer-app --acl "$PWD/.build/ipp-smoke/hp1020.acl" --state "$PWD/.build/ipp-smoke-state" --network-config "$PWD/.build/ipp-smoke/network-host.conf" --ipp-port 8631 > .build/ipp-smoke/app.log 2>&1 &
+          .build/bin/hp1020-printer-app --acl "$PWD/.build/ipp-smoke/hp1020.acl" --state "$IPP_STATE" --network-config "$PWD/.build/ipp-smoke/network-host.conf" --ipp-port 8631 > .build/ipp-smoke/app.log 2>&1 &
           APP_PID=$!
           trap 'kill "$APP_PID" 2>/dev/null || true; wait "$APP_PID" 2>/dev/null || true' EXIT
           READY=0
@@ -111,7 +113,7 @@ jobs:
             sleep 1
           done
           test "$READY" = 1
-          for i in $(seq 1 10); do test -S "$PWD/.build/ipp-smoke-state/control.sock" && break; sleep 1; done
+          for i in $(seq 1 10); do test -S $IPP_STATE/control.sock && break; sleep 1; done
           test -S "$PWD/.build/ipp-smoke-state/control.sock"
           WEB_STATUS="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8631/addprinter)"
           test "$WEB_STATUS" -ge 400
@@ -155,10 +157,11 @@ jobs:
         run: |
           set -euxo pipefail
           APP="$PWD/.build/pkgroot/Library/Printers/HP1020Printer/bin/hp1020-printer-app"
-          mkdir -p .build/relocated-smoke .build/relocated-smoke-state
+          RELOCATED_STATE="/tmp/hp1020-relocated-smoke-state"
+          mkdir -p .build/relocated-smoke "$RELOCATED_STATE"
           printf '20050309' > .build/relocated-smoke/hp1020.acl
           printf '127.0.0.1:9100\n' > .build/relocated-smoke/network-host.conf
-          "$APP" --acl "$PWD/.build/relocated-smoke/hp1020.acl" --state "$PWD/.build/relocated-smoke-state" --network-config "$PWD/.build/relocated-smoke/network-host.conf" --ipp-port 8632 > .build/relocated-smoke/app.log 2>&1 &
+          "$APP" --acl "$PWD/.build/relocated-smoke/hp1020.acl" --state "$RELOCATED_STATE" --network-config "$PWD/.build/relocated-smoke/network-host.conf" --ipp-port 8632 > .build/relocated-smoke/app.log 2>&1 &
           APP_PID=$!
           trap 'kill "$APP_PID" 2>/dev/null || true; wait "$APP_PID" 2>/dev/null || true' EXIT
           READY=0
@@ -196,9 +199,10 @@ jobs:
           ! otool -L "$APP" | grep -E '/opt/homebrew|/usr/local/opt|/Users/runner'
           ! otool -l "$APP" | grep -E '/opt/homebrew|/usr/local/opt|/Users/runner'
           ! find "$LIB" -maxdepth 1 -name '*.dylib' -type f -exec otool -L {} \; | grep -E '/opt/homebrew|/usr/local/opt|/Users/runner'
-          mkdir -p .build/pkg-extracted-smoke-state
+          PKG_STATE="/tmp/hp1020-pkg-extracted-smoke-state"
+          mkdir -p "$PKG_STATE"
           printf '127.0.0.1:9100\n' > .build/pkg-extracted-smoke-network.conf
-          "$APP" --acl "$ACL" --state "$PWD/.build/pkg-extracted-smoke-state" --network-config "$PWD/.build/pkg-extracted-smoke-network.conf" --ipp-port 8633 > .build/pkg-extracted-smoke.log 2>&1 &
+          "$APP" --acl "$ACL" --state "$PKG_STATE" --network-config "$PWD/.build/pkg-extracted-smoke-network.conf" --ipp-port 8633 > .build/pkg-extracted-smoke.log 2>&1 &
           APP_PID=$!
           trap 'kill "$APP_PID" 2>/dev/null || true; wait "$APP_PID" 2>/dev/null || true' EXIT
           READY=0
