@@ -15,8 +15,8 @@ PAPPL_STAGE="$ROOT/.build/pappl-1.4.10/stage"
 if [[ -z "${HP1020_VERSION:-}" ]]; then
   HP1020_VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
 fi
-[[ "$HP1020_VERSION" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]
-CARGO_VERSION="$(sed -n 's/^version="\\([^"]*\\)"/\\1/p' "$ROOT/Cargo.toml" | head -n 1)"
+[[ "$HP1020_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+CARGO_VERSION="$(sed -n 's/^version="\([^"]*\)"/\1/p' "$ROOT/Cargo.toml" | head -n 1)"
 [[ "$CARGO_VERSION" == "$HP1020_VERSION" ]] || { echo "Version mismatch: Cargo.toml=$CARGO_VERSION, package=$HP1020_VERSION" >&2; exit 2; }
 
 if [[ ! -x "$ROOT/.build/bin/hp1020-printer-app" ]]; then
