@@ -389,7 +389,7 @@ PAYLOAD_LIST="$(pkgutil --payload-files "$ROOT/.build/HP1020-Printer-Application
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/firmware/hp1020.acl'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/lib/libpappl.1.dylib'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/bin/configure-network-printer'
-printf '%s\\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/bin/initialize-printer'
+printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/bin/initialize-printer'
 printf '%s\\n' "$PAYLOAD_LIST" | grep -q 'Library/Printers/HP1020Printer/uninstall.command'
 printf '%s\n' "$PAYLOAD_LIST" | grep -q 'Applications/HP1020 Printer Utility.app/Contents/MacOS/HP1020PrinterUtility'
 ! printf '%s\n' "$PAYLOAD_LIST" | grep -q 'network-host.conf'
