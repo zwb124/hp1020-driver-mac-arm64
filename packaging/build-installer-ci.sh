@@ -201,7 +201,9 @@ cat > "$APPROOT/FIRMWARE-NOTICE.txt" <<'NOTICE'
 HP LaserJet 1020 ACL initialization firmware.
 Bundled from anxkhn/hp1020-driver-mac, pinned source commit
 f9d2f7e2a22b7bfb80d4cb51e42de61c88f7dfdc (hp1020.acl).
-All rights remain with the respective original rights holders.
+This firmware is separate from the GPL-licensed project source.
+Its copyright and redistribution terms are determined by its rights holders;
+this notice does not grant a separate license.
 NOTICE
 chmod 0644 "$APPROOT/FIRMWARE-NOTICE.txt"
 

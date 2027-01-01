@@ -542,7 +542,7 @@ main(int argc, char *argv[])
   }
 
   // HP 1020 RAW transport needs two TCP sessions (ACL firmware, then ZjStream).
-  // Keep the transport inside this process rather than using a legacy CUPS backend.
+  // Keep transport in this process so firmware and print sessions share one engine.
   papplDeviceAddScheme("hp1020", PAPPL_DEVTYPE_CUSTOM_NETWORK, NULL,
                        network_device_open, network_device_close,
                        network_device_read, network_device_write,
