@@ -14,6 +14,8 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "src/**"
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
