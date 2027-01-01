@@ -92,7 +92,7 @@ jobs:
           done
           test "$READY" = 1
           for i in $(seq 1 10); do test -S $UNCONFIGURED_STATE/control.sock && break; sleep 1; done
-          test -S "$PWD/.build/unconfigured-state/control.sock"
+          test -S "$UNCONFIGURED_STATE/control.sock"
           grep -q "no network target configured; no network queue will be created" .build/unconfigured-home/app.log
           grep -q "no printer configured" .build/unconfigured-home/app.log
 
@@ -114,7 +114,7 @@ jobs:
           done
           test "$READY" = 1
           for i in $(seq 1 10); do test -S $IPP_STATE/control.sock && break; sleep 1; done
-          test -S "$PWD/.build/ipp-smoke-state/control.sock"
+          test -S "$IPP_STATE/control.sock"
           WEB_STATUS="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8631/addprinter)"
           test "$WEB_STATUS" -ge 400
           IPP_TEST="$(find "$(/usr/bin/cups-config --datadir)" -name get-printer-attributes.test -print -quit)"
