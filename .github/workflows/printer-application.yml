@@ -3,7 +3,7 @@ name: Printer Application ARM64 build
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
     paths:
       - ".github/workflows/printer-application.yml"
       - "packaging/**"
@@ -259,7 +259,7 @@ jobs:
       - name: Upload framework build for subsequent app packaging
         uses: actions/upload-artifact@v4
         with:
-          name: hp1020-printer-app-0.4.6-macos-arm64
+          name: hp1020-printer-app-${{ env.HP1020_VERSION }}-macos-arm64
           path: |
             .build/pappl-1.4.10/stage/**
             .build/pappl-1.4.10/build-manifest.txt
