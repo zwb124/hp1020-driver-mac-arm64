@@ -30,7 +30,7 @@ The macOS queue points to the stable local URI:
 ipp://127.0.0.1:8631/ipp/print
 ```
 
-The Printer Application uses the current target from its protected configuration file. It downloads ACL firmware once after service startup, then reuses the initialized printer state for subsequent jobs. Firmware loading and complete print streams are serialized to prevent consecutive jobs from interleaving. If the printer is power-cycled or its controller resets, open HP1020 Printer Utility and click **重新初始化打印机**; firmware is reloaded immediately. A service restart also clears the in-memory state so the next print automatically reloads firmware.
+The Printer Application uses the current target from its protected configuration file. It downloads ACL firmware on the first print after service startup, then reuses the initialized printer state for subsequent jobs. Firmware loading and complete print streams are serialized to prevent consecutive jobs from interleaving. If the printer is power-cycled or its controller resets, open HP1020 Printer Utility and click **重新初始化打印机**; firmware is reloaded immediately. A service restart also clears the in-memory state so the next print automatically reloads firmware.
 
 ```
 HP1020 Printer Utility (SwiftUI)

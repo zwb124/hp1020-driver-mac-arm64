@@ -2,7 +2,7 @@
 
 ## 0.4.5 — 2027-01-01
 
-- Load Apple ACL firmware once after the Printer Application starts, then reuse the initialized state for subsequent network print jobs.
+- Load Apple ACL firmware automatically on the first network print after the Printer Application starts, then reuse the initialized state for subsequent jobs.
 - Serialize firmware initialization and complete RAW TCP print streams so consecutive or overlapping PAPPL jobs cannot interleave transport data.
 - Add a privileged local control socket and a Utility action to force firmware reinitialization after printer power cycling or a printer-side reset.
 - Clear cached initialization after service restart, target changes, initialization failures, or partial print-stream failures.
