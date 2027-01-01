@@ -12,7 +12,7 @@ SCRIPTS="$ROOT/packaging/pkg-scripts"
 PAPPL_STAGE="$ROOT/.build/pappl-1.4.10/stage"
 
 : "${HP1020_IPP_PORT:=8631}"
-: "${HP1020_VERSION:=0.4.5}"
+: "${HP1020_VERSION:=0.4.6}"
 
 if [[ ! -x "$ROOT/.build/bin/hp1020-printer-app" ]]; then
   echo "Missing compiled Printer Application binary." >&2
